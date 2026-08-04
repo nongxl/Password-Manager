@@ -22,38 +22,42 @@ void CardputerView::pushCanvas() {
 }
 
 void CardputerView::welcome(uint8_t defaultBrightness) {
-    Canvas.fillRoundRect(10, 13, 215, 30, 5, RECT_COLOR_DARK); // Around main title
-    Canvas.drawRoundRect(10, 13, 215, 30, 5, PRIMARY_COLOR); // Around main title
+    Canvas.fillScreen(BACKGROUND_COLOR);
+
+    // Box frame for about
+    Canvas.drawRoundRect(10, 10, Canvas.width() - 20, Canvas.height() - 20, DEFAULT_ROUND_RECT, PRIMARY_COLOR);
 
     std::string title = "Password Manager";
     Canvas.setTextColor(TEXT_COLOR);
     Canvas.setTextSize(2);
-    Canvas.setCursor(getCenterOffset(title), 28);
+    Canvas.setCursor(getCenterOffset(title), 25);
     Canvas.printf(title.c_str());
-    Canvas.setTextColor(PRIMARY_COLOR);
-    Canvas.fillRoundRect(92, 53, 133, ((Canvas.height() / 2) + 2), DEFAULT_ROUND_RECT, RECT_COLOR_DARK);
-    Canvas.drawRoundRect(92, 53, 133, ((Canvas.height() / 2) + 2), DEFAULT_ROUND_RECT, PRIMARY_COLOR);
-    Canvas.setTextColor(TEXT_COLOR);
-    Canvas.setTextSize(1.2);
-    Canvas.setCursor(126, 60);
-    Canvas.printf("Orig: geo-tp/");
-    Canvas.setCursor(126, 75);
-    Canvas.printf("Password-Manager");
-    Canvas.setCursor(126, 95);
-    Canvas.printf("New: nongxl/");
-    Canvas.setCursor(126, 110);
-    Canvas.printf("Password-Manager");
-    Canvas.setTextColor(PRIMARY_COLOR);
-    Canvas.setCursor(107, 122);
-    Canvas.setTextSize(1.4);
-    Canvas.printf(I18n::tr("Press any key").c_str());
-    Canvas.drawRect(12, 53, ((Canvas.height() / 2) + 2), ((Canvas.height() / 2) + 2), PRIMARY_COLOR);
 
-    uint8_t currentBrightness = defaultBrightness;
-    while (getBrightness() >= 50) {
-        setBrightness(currentBrightness--);
-        delay(12);
-    }
+    Canvas.setTextSize(1.2);
+    Canvas.setTextColor(PRIMARY_COLOR);
+    
+    // Reformatted info in the center
+    std::string text1 = "Original: geo-tp";
+    Canvas.setCursor(getCenterOffset(text1), 50);
+    Canvas.printf(text1.c_str());
+    
+    std::string text2 = "Fork: nongxl";
+    Canvas.setCursor(getCenterOffset(text2), 65);
+    Canvas.printf(text2.c_str());
+
+    std::string text3 = "Version 1.0";
+    Canvas.setCursor(getCenterOffset(text3), 85);
+    Canvas.setTextColor(TEXT_COLOR);
+    Canvas.printf(text3.c_str());
+
+    // Press any key to return
+    Canvas.setTextColor(PRIMARY_COLOR);
+    std::string text4 = I18n::tr("Press any key");
+    Canvas.setCursor(getCenterOffset(text4), 110);
+    Canvas.setTextSize(1.4);
+    Canvas.printf(text4.c_str());
+
+    setBrightness(defaultBrightness);
     pushCanvas();
 }
 
