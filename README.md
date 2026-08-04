@@ -1,5 +1,7 @@
 # Password Manager for ESP32 (M5Cardputer)
 
+[English](README.md) | [中文](README_zh.md)
+
 This repository is a fork and an extended version of the amazing original project [geo-tp/Password-Manager](https://github.com/geo-tp/Password-Manager). We would like to express our deepest gratitude to the original author for creating such an incredible foundation for the ESP32 platform!
 
 **This project addresses a major pain point of existing hardware password managers: the lack of batch import support.** Entering hundreds of passwords manually on a tiny keyboard is painful. This project solves that by allowing seamless bulk CSV imports directly from the SD card.
@@ -22,14 +24,6 @@ Furthermore, we've introduced several key optimizations:
 - **USB Keyboard Emulation**: Plug into a PC to type passwords out automatically.
 - **Update Settings on the Fly**: Modifying settings (Keyboard, Brightness, Theme Color, Language, Screen off, Vault lock) instantly applies.
 
-## How to Download / Clone (Proxy configuration)
-
-Since you may need a proxy to clone this repository, you can set it up via terminal before cloning:
-
-```bash
-set https_proxy=socks5h://127.0.0.1:10808
-git clone https://github.com/nongxl/Password-Manager.git
-```
 
 ## Setup & Compilation
 
