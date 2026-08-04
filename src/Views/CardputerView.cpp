@@ -213,6 +213,7 @@ void CardputerView::verticalSelection(
         Canvas.fillRoundRect(48, 59, 142, 36, DEFAULT_ROUND_RECT, RECT_COLOR_DARK);
         Canvas.drawRoundRect(48, 59, 142, 36, DEFAULT_ROUND_RECT, PRIMARY_COLOR);
         Canvas.drawCenterString(I18n::tr("No results").c_str(), 120, 70);
+        pushCanvas();
         return;
     }
 

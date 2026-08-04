@@ -79,8 +79,8 @@ bool EntryController::handleEntryCreation() {
         return false;
     }
 
-    auto servicerName = stringPromptSelector.select(I18n::tr("Create a new Entry"), I18n::tr("Enter service name"), "", true, false, true);
-    if (servicerName.empty()) {
+    auto title = stringPromptSelector.select(I18n::tr("Create a new Entry"), I18n::tr("Title"), "", true, false, true);
+    if (title.empty()) {
         return false;
     }
 
@@ -102,7 +102,7 @@ bool EntryController::handleEntryCreation() {
     auto notes = stringPromptSelector.select(I18n::tr("Notes (Optionnal)"), I18n::tr("Enter notes (OK to pass)"), "", false, true, false, 0);
     notes = notes.empty() ? "No notes" : notes;
 
-    auto entry = Entry(servicerName, username, password, notes);
+    auto entry = Entry(title, username, password, notes);
     entryService.addEntry(entry);
     globalState.setLastUsedUsername(username);
     display.topBar(I18n::tr("Password added"), false, false);

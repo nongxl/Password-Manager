@@ -243,7 +243,7 @@ bool UtilityController::handleGeneralSettings() {
                 // But the loop doesn't handle OK (KEY_ENTER_CUSTOM) here, it just handles arrows.
                 // Ah, we need to check if key == KEY_ENTER_CUSTOM!
             }
-        } else if (key == KEY_RETURN_CUSTOM) {
+        } else if (key == KEY_OK) {
             if (selectedRow == 6) {
                 handleWelcome();
                 lastRenderRow = -1; // force re-render
