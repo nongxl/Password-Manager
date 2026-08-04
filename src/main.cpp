@@ -10,6 +10,10 @@ using namespace views;
 using namespace inputs;
 
 void setup() {
+    Serial.begin(115200);
+    delay(100);
+    Serial.println("\n[SYSTEM] M5Cardputer Password Manager Started.");
+
     auto cfg = M5.config();
     M5Cardputer.begin(cfg, true);
 

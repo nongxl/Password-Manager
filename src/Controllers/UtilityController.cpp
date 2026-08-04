@@ -1,4 +1,5 @@
 #include "UtilityController.h"
+#include <Services/I18nService.h>
 
 UtilityController::UtilityController(IView& display,
                                      IInput& input,
@@ -34,7 +35,7 @@ void UtilityController::handleWelcome() {
 
 bool UtilityController::handleUsbTyping(std::string sendString) {
     ledService.showLed();
-    display.subMessage("Send to USB", 0);
+    display.subMessage(I18n::tr("Send to USB"), 0);
     usbService.sendString(sendString);
     ledService.clearLed();
     return true;
@@ -52,7 +53,7 @@ bool UtilityController::handleKeyboardInitialization() {
 
     if (selectedKeyboardLayout.empty()) {
         auto layouts = KeyboardLayoutMapper::getAllLayoutNames();
-        selectedIndex = horizontalSelector.select("Choose Keyboard", layouts, "Region Layout", "Press OK to select");
+        selectedIndex = horizontalSelector.select(I18n::tr("Choose Keyboard"), layouts, I18n::tr("Region Layout"), I18n::tr("Press OK to select"));
         if (selectedIndex == -1) {
             return false;
         }
@@ -98,59 +99,155 @@ void UtilityController::handleLoadNvs() {
             globalState.setInactivityLockTimeout(lockTimeout);
         }
     }
+    // Theme Color
+    std::string savedThemeColor = nvsService.getString(globalState.getNvsThemeColor());
+    if (!savedThemeColor.empty()) {
+        uint16_t color = std::stoul(savedThemeColor, nullptr, 16);
+        globalState.setThemePrimaryColor(color);
+    }
+
+    // Language
+    std::string savedLanguage = nvsService.getString(globalState.getNvsLanguage());
+    if (!savedLanguage.empty()) {
+        globalState.setSelectedLanguage(savedLanguage);
+    }
 }
 
 bool UtilityController::handleGeneralSettings() {
     std::vector<std::string> timeLabels = timeTransformer.getAllTimeLabels();
     std::vector<uint32_t> timeValues = timeTransformer.getAllTimeValues();
     std::vector<std::string> brightnessValues = {"20", "60", "100", "140", "160", "200", "240"};
-    std::vector<std::string> settingLabels = {" Keyboard ", "Brightness", "Screen off", "Vault lock"};
-    
+    std::vector<std::string> themeNames = {"Orange", "Cyan", "Green", "Purple", "Red"};
+    std::vector<uint16_t> themeColors = {0xfc20, 0x07ff, 0x07e0, 0x981f, 0xf800};
+    std::vector<std::string> languageOptions = {"English", "Chinese"};
     auto layouts = KeyboardLayoutMapper::getAllLayoutNames();
-    auto selectedLayout = globalState.getSelectedKeyboardLayout().empty() ? layouts[2] : globalState.getSelectedKeyboardLayout();
-    auto selectedScreenOffTime = timeTransformer.toLabel(globalState.getInactivityScreenTimeout());
-    auto selectedLockCloseTime = timeTransformer.toLabel(globalState.getInactivityLockTimeout());
-    std::vector<std::string> settings = {
-        selectedLayout,
-        std::to_string(globalState.getSelectedScreenBrightness()),
-        selectedScreenOffTime, 
-        selectedLockCloseTime + " " // hack to prevent same values
+
+    std::vector<std::string> settingLabels = {
+        I18n::tr(" Keyboard "), I18n::tr("Brightness"), I18n::tr("Theme Color"),
+        I18n::tr(" Language "), I18n::tr("Screen off"), I18n::tr("Vault lock"),
+        I18n::tr("  About   ")
     };
 
+    // Current indices
+    int layoutIdx = 2;
+    for (size_t i = 0; i < layouts.size(); ++i) {
+        if (layouts[i] == globalState.getSelectedKeyboardLayout()) { layoutIdx = i; break; }
+    }
+
+    int brightnessIdx = 3;
+    std::string curBrStr = std::to_string(globalState.getSelectedScreenBrightness());
+    for (size_t i = 0; i < brightnessValues.size(); ++i) {
+        if (brightnessValues[i] == curBrStr) { brightnessIdx = i; break; }
+    }
+
+    int themeIdx = 0;
+    uint16_t curColor = globalState.getThemePrimaryColor();
+    for (size_t i = 0; i < themeColors.size(); ++i) {
+        if (themeColors[i] == curColor) { themeIdx = i; break; }
+    }
+
+    int langIdx = 0;
+    std::string curLang = globalState.getSelectedLanguage();
+    for (size_t i = 0; i < languageOptions.size(); ++i) {
+        if (languageOptions[i] == curLang) { langIdx = i; break; }
+    }
+
+    int screenOffIdx = 0;
+    uint32_t curScreenOff = globalState.getInactivityScreenTimeout();
+    for (size_t i = 0; i < timeValues.size(); ++i) {
+        if (timeValues[i] == curScreenOff) { screenOffIdx = i; break; }
+    }
+
+    int lockCloseIdx = 0;
+    uint32_t curLockClose = globalState.getInactivityLockTimeout();
+    for (size_t i = 0; i < timeValues.size(); ++i) {
+        if (timeValues[i] == curLockClose) { lockCloseIdx = i; break; }
+    }
+
+    int selectedRow = 0;
+    int lastRenderRow = -1;
+    std::string lastRenderValues;
+
     while (true) {
-        auto verticalIndex = verticalSelector.select("Settings", settings, true, false, settingLabels, {});
-        size_t selectedIndex;
-        if (verticalIndex == -1) {
-            return false;
+        std::vector<std::string> currentValues = {
+            layouts[layoutIdx],
+            brightnessValues[brightnessIdx],
+            themeNames[themeIdx],
+            languageOptions[langIdx],
+            timeLabels[screenOffIdx],
+            timeLabels[lockCloseIdx] + " ",
+            ""
+        };
+
+        std::string concatValues;
+        for (const auto& v : currentValues) concatValues += v + "|";
+
+        if (lastRenderRow != selectedRow || lastRenderValues != concatValues) {
+            display.topBar(I18n::tr("Settings"), true, false);
+            display.verticalSelection(currentValues, selectedRow, 4, settingLabels, {}, false);
+            lastRenderRow = selectedRow;
+            lastRenderValues = concatValues;
         }
 
-        auto selectedSetting =  settingLabels[verticalIndex];
+        char key = input.handler();
 
-        if (selectedSetting == " Keyboard ") {
-            selectedIndex = horizontalSelector.select("Choose Keyboard", layouts, "Region Layout", "Press OK to select", {}, false);
-            globalState.setSelectedKeyboardLayout(layouts[selectedIndex]);
-            nvsService.saveString(globalState.getNvsKeyboardLayout(), layouts[selectedIndex]);
-            settings[verticalIndex] = layouts[selectedIndex];
+        if (key == KEY_ARROW_UP) {
+            selectedRow = (selectedRow > 0) ? selectedRow - 1 : (int)settingLabels.size() - 1;
+        } else if (key == KEY_ARROW_DOWN) {
+            selectedRow = (selectedRow < (int)settingLabels.size() - 1) ? selectedRow + 1 : 0;
+        } else if (key == KEY_ESC_CUSTOM) {
+            return false;
+        } else if (key == KEY_ARROW_LEFT || key == KEY_ARROW_RIGHT) {
+            int dir = (key == KEY_ARROW_RIGHT) ? 1 : -1;
+            
+            if (selectedRow == 0) { // Keyboard
+                layoutIdx = (layoutIdx + dir + (int)layouts.size()) % (int)layouts.size();
+                globalState.setSelectedKeyboardLayout(layouts[layoutIdx]);
+                nvsService.saveString(globalState.getNvsKeyboardLayout(), layouts[layoutIdx]);
+                const uint8_t* finalLayout = KeyboardLayoutMapper::toLayout(layouts[layoutIdx]);
+                usbService.setLayout(finalLayout);
 
-        } else if (selectedSetting == "Brightness") {
-            selectedIndex = horizontalSelector.select("Screen Brightness", brightnessValues, "Choose brightness", "Press OK to select", {}, false);
-            uint8_t brightness = std::stoi(brightnessValues[selectedIndex]);
-            globalState.setSelectedScreenBrightness(brightness);
-            nvsService.saveString(globalState.getNvsScreenBrightness(), brightnessValues[selectedIndex]);
-            display.setBrightness(brightness);
-            settings[verticalIndex] = brightnessValues[selectedIndex];
+            } else if (selectedRow == 1) { // Brightness
+                brightnessIdx = (brightnessIdx + dir + (int)brightnessValues.size()) % (int)brightnessValues.size();
+                uint8_t br = std::stoi(brightnessValues[brightnessIdx]);
+                globalState.setSelectedScreenBrightness(br);
+                nvsService.saveString(globalState.getNvsScreenBrightness(), brightnessValues[brightnessIdx]);
+                display.setBrightness(br);
 
-        } else if (selectedSetting == "Screen off")  {
-            selectedIndex = horizontalSelector.select("Screen Off", timeLabels, "Turn off inactivity", "Press OK to select", {}, false);
-            globalState.setInactivityScreenTimeout(timeValues[selectedIndex]);
-            nvsService.saveString(globalState.getNvsInactivityScreenTimeout(), timeLabels[selectedIndex]);
-            settings[verticalIndex] = timeLabels[selectedIndex] + "  "; // hack to avoid same values in the vector
+            } else if (selectedRow == 2) { // Theme Color
+                themeIdx = (themeIdx + dir + (int)themeColors.size()) % (int)themeColors.size();
+                uint16_t chosenColor = themeColors[themeIdx];
+                globalState.setThemePrimaryColor(chosenColor);
+                char hexBuf[16];
+                snprintf(hexBuf, sizeof(hexBuf), "0x%04X", chosenColor);
+                nvsService.saveString(globalState.getNvsThemeColor(), std::string(hexBuf));
 
-        } else if (selectedSetting == "Vault lock") {
-            selectedIndex = horizontalSelector.select("Vault Lock", timeLabels, "Lock vault inactivity", "Press OK to select", {}, false);
-            globalState.setInactivityLockTimeout(timeValues[selectedIndex]);
-            nvsService.saveString(globalState.getNvsInactivityLockTimeout(), timeLabels[selectedIndex]);
-            settings[verticalIndex] = timeLabels[selectedIndex] + " ";
+            } else if (selectedRow == 3) { // Language
+                langIdx = (langIdx + dir + (int)languageOptions.size()) % (int)languageOptions.size();
+                globalState.setSelectedLanguage(languageOptions[langIdx]);
+                nvsService.saveString(globalState.getNvsLanguage(), languageOptions[langIdx]);
+
+            } else if (selectedRow == 4) { // Screen off
+                screenOffIdx = (screenOffIdx + dir + (int)timeValues.size()) % (int)timeValues.size();
+                globalState.setInactivityScreenTimeout(timeValues[screenOffIdx]);
+                nvsService.saveString(globalState.getNvsInactivityScreenTimeout(), timeLabels[screenOffIdx]);
+
+            } else if (selectedRow == 5) { // Vault lock
+                lockCloseIdx = (lockCloseIdx + dir + (int)timeValues.size()) % (int)timeValues.size();
+                globalState.setInactivityLockTimeout(timeValues[lockCloseIdx]);
+                nvsService.saveString(globalState.getNvsInactivityLockTimeout(), timeLabels[lockCloseIdx]);
+            } else if (selectedRow == 6) { // About
+                // Pressing left/right doesn't do anything for about, wait for OK?
+                // Wait, the setting menu handles left/right for changing values.
+                // For "About", we should trigger it when it's selected. 
+                // But the loop doesn't handle OK (KEY_ENTER_CUSTOM) here, it just handles arrows.
+                // Ah, we need to check if key == KEY_ENTER_CUSTOM!
+            }
+        } else if (key == KEY_ENTER_CUSTOM) {
+            if (selectedRow == 6) {
+                handleWelcome();
+                lastRenderRow = -1; // force re-render
+            }
         }
     }
 }
@@ -161,8 +258,8 @@ void UtilityController::handleInactivity() {
     ledService.clearLed();
     display.setBrightness(globalState.getSelectedScreenBrightness());
     if (!globalState.getLoadedVaultPath().empty()) {
-        display.topBar("Inactivity", false, false);
-        display.subMessage("Vault has been locked", 3000);
+        display.topBar(I18n::tr("Inactivity"), false, false);
+        display.subMessage(I18n::tr("Vault has been locked"), 3000);
         globalState.setLoadedVaultPath("");
         globalState.setLoadedVaultPassword("");
         globalState.setVaultIsLocked(false);

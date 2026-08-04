@@ -15,6 +15,9 @@ void NvsService::saveString(const std::string& key, const std::string& value) {
 }
 
 std::string NvsService::getString(const std::string& key, const std::string& defaultValue) {
+    if (!preferences.isKey(key.c_str())) {
+        return defaultValue;
+    }
     return preferences.getString(key.c_str(), defaultValue.c_str()).c_str();
 }
 

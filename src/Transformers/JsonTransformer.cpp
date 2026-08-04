@@ -24,7 +24,9 @@ std::string JsonTransformer::toJson(const std::vector<Entry>& entries) {
         entryObj["id"] = entry.getId();
         entryObj["serviceName"] = entry.getServiceName();
         entryObj["username"] = entry.getUsername();
+        entryObj["email"] = entry.getEmail();
         entryObj["password"] = entry.getPassword();
+        entryObj["website"] = entry.getWebsite();
         entryObj["categoryIndex"] = entry.getCategoryIndex();
         entryObj["notes"] = entry.getNotes();
         entryObj["createdAt"] = static_cast<long>(entry.getCreatedAt());
@@ -42,28 +44,32 @@ std::vector<Entry> JsonTransformer::fromJsonToEntries(const std::string& jsonCon
 
     DeserializationError error = deserializeJson(doc, jsonContent);
     if (error) {
-        throw std::runtime_error("Failed to parse JSON: " + std::string(error.c_str()));
+        return {};
     }
 
     std::vector<Entry> entries;
-
     JsonArray entriesArray = doc["entries"].as<JsonArray>();
-    for (JsonObject entryObj : entriesArray) {
-        Entry entry;
-        entry.setId(entryObj["id"].as<std::string>());
-        entry.setServiceName(entryObj["serviceName"].as<std::string>());
-        entry.setUsername(entryObj["username"].as<std::string>());
-        entry.setPassword(entryObj["password"].as<std::string>());
-        entry.setCategoryIndex(entryObj["categoryIndex"].as<size_t>());
-        entry.setNotes(entryObj["notes"].as<std::string>());
-        entry.setNotes2(entryObj["notes2"].as<std::string>());
-        entry.setNotes3(entryObj["notes3"].as<std::string>());
-        entry.setLink(entryObj["link"].as<std::string>());
-        entry.setCreatedAt(entryObj["createdAt"].as<long>());
-        entry.setUpdatedAt(entryObj["updatedAt"].as<long>());
-        entry.setExpiresAt(entryObj["expiresAt"].as<long>());
+    if (entriesArray) {
+        entries.reserve(entriesArray.size());
+        for (JsonObject entryObj : entriesArray) {
+            Entry entry;
+            entry.setId(entryObj["id"] | "");
+            entry.setServiceName(entryObj["serviceName"] | "");
+            entry.setUsername(entryObj["username"] | "");
+            entry.setEmail(entryObj["email"] | "");
+            entry.setPassword(entryObj["password"] | "");
+            entry.setWebsite(entryObj["website"] | "");
+            entry.setCategoryIndex(entryObj["categoryIndex"] | 0);
+            entry.setNotes(entryObj["notes"] | "");
+            entry.setNotes2(entryObj["notes2"] | "");
+            entry.setNotes3(entryObj["notes3"] | "");
+            entry.setLink(entryObj["link"] | "");
+            entry.setCreatedAt(entryObj["createdAt"] | 0);
+            entry.setUpdatedAt(entryObj["updatedAt"] | 0);
+            entry.setExpiresAt(entryObj["expiresAt"] | 0);
 
-        entries.push_back(entry);
+            entries.push_back(entry);
+        }
     }
 
     return entries;
@@ -86,28 +92,53 @@ std::string JsonTransformer::toJson(const std::vector<Category>& categories) {
     return jsonContent;
 }
 
-std::vector<Category> JsonTransformer::fromJsonToCategories(const std::string& jsonContent) {
+bool JsonTransformer::extractEntriesAndCategoriesFromJson(const std::string& jsonContent, std::vector<Entry>& outEntries, std::vector<Category>& outCategories) {
     JsonDocument doc;
 
     DeserializationError error = deserializeJson(doc, jsonContent);
     if (error) {
-        throw std::runtime_error("Failed to parse JSON: " + std::string(error.c_str()));
+        return false;
     }
-
-    std::vector<Category> categories;
 
     JsonArray categoriesArray = doc["categories"].as<JsonArray>();
-    for (JsonObject categoryObj : categoriesArray) {
-        Category category;
-        category.setIndex(categoryObj["index"].as<size_t>());
-        category.setName(categoryObj["name"].as<std::string>());
-        category.setColorCode(categoryObj["colorCode"].as<std::string>());
-        category.setIconPath(categoryObj["iconPath"].as<std::string>());
+    if (categoriesArray) {
+        outCategories.reserve(categoriesArray.size());
+        for (JsonObject categoryObj : categoriesArray) {
+            Category category;
+            category.setIndex(categoryObj["index"] | 0);
+            category.setName(categoryObj["name"] | "");
+            category.setColorCode(categoryObj["colorCode"] | "");
+            category.setIconPath(categoryObj["iconPath"] | "");
 
-        categories.push_back(category);
+            outCategories.push_back(category);
+        }
     }
 
-    return categories;
+    JsonArray entriesArray = doc["entries"].as<JsonArray>();
+    if (entriesArray) {
+        outEntries.reserve(entriesArray.size());
+        for (JsonObject entryObj : entriesArray) {
+            Entry entry;
+            entry.setId(entryObj["id"] | "");
+            entry.setServiceName(entryObj["serviceName"] | "");
+            entry.setUsername(entryObj["username"] | "");
+            entry.setEmail(entryObj["email"] | "");
+            entry.setPassword(entryObj["password"] | "");
+            entry.setWebsite(entryObj["website"] | "");
+            entry.setCategoryIndex(entryObj["categoryIndex"] | 0);
+            entry.setNotes(entryObj["notes"] | "");
+            entry.setNotes2(entryObj["notes2"] | "");
+            entry.setNotes3(entryObj["notes3"] | "");
+            entry.setLink(entryObj["link"] | "");
+            entry.setCreatedAt(entryObj["createdAt"] | 0);
+            entry.setUpdatedAt(entryObj["updatedAt"] | 0);
+            entry.setExpiresAt(entryObj["expiresAt"] | 0);
+
+            outEntries.push_back(entry);
+        }
+    }
+
+    return true;
 }
 
 std::string JsonTransformer::mergeEntriesAndCategoriesToJson(const std::vector<Entry>& entries, const std::vector<Category>& categories) {
@@ -129,7 +160,9 @@ std::string JsonTransformer::mergeEntriesAndCategoriesToJson(const std::vector<E
         entryObj["id"] = entry.getId();
         entryObj["serviceName"] = entry.getServiceName();
         entryObj["username"] = entry.getUsername();
+        entryObj["email"] = entry.getEmail();
         entryObj["password"] = entry.getPassword();
+        entryObj["website"] = entry.getWebsite();
         entryObj["categoryIndex"] = entry.getCategoryIndex();
         entryObj["notes"] = entry.getNotes();
         entryObj["notes2"] = entry.getNotes2();
@@ -141,6 +174,8 @@ std::string JsonTransformer::mergeEntriesAndCategoriesToJson(const std::vector<E
     }
 
     std::string jsonContent;
+    // Pre-allocate memory to avoid multiple reallocations in std::string during serialization
+    jsonContent.reserve(measureJson(doc) + 16);
     serializeJson(doc, jsonContent);
 
     return jsonContent;

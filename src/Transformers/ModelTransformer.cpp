@@ -19,8 +19,11 @@ std::vector<std::string> ModelTransformer::toStrings(const std::vector<Category>
 
 std::vector<std::string> ModelTransformer::toStrings(const Entry& entry) {
     return {
+        entry.getServiceName(),
         entry.getUsername(),
+        entry.getEmail(),
         entry.getPassword(),
+        entry.getWebsite(),
         entry.getNotes()
     };
 }

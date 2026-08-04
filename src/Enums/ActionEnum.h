@@ -3,6 +3,7 @@
 #include <unordered_map>
 #include <vector>
 #include <string>
+#include <Services/I18nService.h>
 
 enum class ActionEnum {
     None = -1,
@@ -10,6 +11,7 @@ enum class ActionEnum {
     // File-related actions
     OpenVault,
     CreateVault,
+    ImportCsv,
     CloseVault,
     LoadSdVault,
     LoadNvsVault,
@@ -36,6 +38,7 @@ public:
             {ActionEnum::None, "None"},
             {ActionEnum::OpenVault, "Open Vault"},
             {ActionEnum::CreateVault, "Create Vault"},
+            {ActionEnum::ImportCsv, "Import CSV"},
             {ActionEnum::CloseVault, "Close Vault"},
             {ActionEnum::LoadSdVault, "SD Vault"},
             {ActionEnum::LoadNvsVault, "NVS Vault"},
@@ -50,7 +53,7 @@ public:
         };
 
         auto it = actionToStringMap.find(action);
-        return it != actionToStringMap.end() ? it->second : "Unknown Action";
+        return it != actionToStringMap.end() ? I18n::tr(it->second) : "Unknown Action";
     }
 
     static std::vector<std::string> getActionNames(const std::vector<ActionEnum>& actions) {

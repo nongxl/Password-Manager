@@ -39,6 +39,7 @@ public:
     bool handleVaultCreation();
     bool handleVaultLoading();
     bool handleVaultSave();
+    bool handleCsvImport();
 
 private:
     bool loadDataFromEncryptedFile(std::string path);

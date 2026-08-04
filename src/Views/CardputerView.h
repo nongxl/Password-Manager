@@ -5,6 +5,7 @@
 #include <string>
 #include <cstring>
 #include <M5Cardputer.h>
+#include <States/GlobalState.h>
 #include "IView.h"
 
 // SIZING
@@ -14,7 +15,7 @@
 
 // PALETTE
 #define BACKGROUND_COLOR TFT_BLACK
-#define PRIMARY_COLOR 0xfc20
+#define PRIMARY_COLOR (GlobalState::getInstance().getThemePrimaryColor())
 #define RECT_COLOR_DARK 0x0841
 #define RECT_COLOR_LIGHT 0xd69a
 #define TEXT_COLOR 0xef7d
@@ -58,8 +59,11 @@ public:
     void drawPlusIcon(int x=120, int y=47, uint16_t color = PRIMARY_COLOR);
     void drawMinusIcon(int x=120, int y=47, uint16_t color = PRIMARY_COLOR);
     void drawLockIcon(int x=120, int y=78, uint16_t color = PRIMARY_COLOR, size_t w=60, size_t h=45);
+    void drawCsvImportIcon(int x=90, int y=10);
 private:
     static M5GFX* Display; // Variable statique pour l'affichage
+    static M5Canvas Canvas; // Offscreen canvas for double-buffering
+    void pushCanvas();
     void drawRect(bool selected, uint8_t margin, uint16_t startY, uint16_t sizeX, uint16_t sizeY, uint16_t stepY);
     void drawSubMenuReturn(uint8_t x, uint8_t y);
     void drawSearchIcon(int x, int y, int size, uint16_t color);

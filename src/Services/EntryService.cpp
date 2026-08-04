@@ -58,13 +58,19 @@ bool EntryService::updateField(Entry& entry, const Field& field) {
     const std::string& newValue = field.getValue();
     Entry originalEntry = entry;
 
-     if (fieldName == "User") {
+    if (fieldName == "Title") {
+        entry.setServiceName(newValue);
+    } else if (fieldName == "User") {
         entry.setUsername(newValue);
+    } else if (fieldName == "Mail") {
+        entry.setEmail(newValue);
     } else if (fieldName == "Pass") {
         entry.setPassword(newValue);
+    } else if (fieldName == "Web") {
+        entry.setWebsite(newValue);
     } else if (fieldName == "Note") {
         entry.setNotes(newValue);
-    }  else {
+    } else {
         return false;
     }
 

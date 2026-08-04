@@ -1,51 +1,60 @@
 #include "CardputerView.h"
+#include <Services/I18nService.h>
 
 namespace views {
 
 M5GFX* CardputerView::Display = nullptr;
+M5Canvas CardputerView::Canvas;
 
 void CardputerView::initialize() {
     Display = &M5Cardputer.Display;
     Display->setRotation(1);
-    Display->setTextColor(TEXT_COLOR);
     Display->fillScreen(BACKGROUND_COLOR);
-    Display->setTextDatum(middle_center);
-    Display->setFont(&fonts::Font0);
+
+    Canvas.createSprite(240, 135);
+    Canvas.setTextColor(TEXT_COLOR);
+    Canvas.setTextDatum(middle_center);
+    Canvas.setFont(&fonts::efontCN_12);
+}
+
+void CardputerView::pushCanvas() {
+    Canvas.pushSprite(Display, 0, 0);
 }
 
 void CardputerView::welcome(uint8_t defaultBrightness) {
-    Display->fillRoundRect(10, 13, 215, 30, 5, RECT_COLOR_DARK); // Around main title
-    Display->drawRoundRect(10, 13, 215, 30, 5, PRIMARY_COLOR); // Around main title
+    Canvas.fillRoundRect(10, 13, 215, 30, 5, RECT_COLOR_DARK); // Around main title
+    Canvas.drawRoundRect(10, 13, 215, 30, 5, PRIMARY_COLOR); // Around main title
 
     std::string title = "Password Manager";
-    Display->setTextColor(TEXT_COLOR);
-    Display->setTextSize(2);
-    Display->setCursor(getCenterOffset(title), 28);
-    Display->printf(title.c_str());
-    Display->setTextColor(PRIMARY_COLOR);
-    Display->fillRoundRect(92, 53, 133, ((Display->height() / 2) + 2), DEFAULT_ROUND_RECT, RECT_COLOR_DARK);
-    Display->drawRoundRect(92, 53, 133, ((Display->height() / 2) + 2), DEFAULT_ROUND_RECT, PRIMARY_COLOR);
-    Display->setTextColor(TEXT_COLOR);
-    Display->setTextSize(1.2);
-    Display->setCursor(126, 68);
-    Display->printf("<- Github");
-    Display->setCursor(125, 80);
-    Display->setTextSize(1);
-    Display->printf("1.0 Version");
-    Display->setCursor(126, 92);
-    Display->printf("Made By Geo");
-    Display->setTextColor(PRIMARY_COLOR);
-    Display->setCursor(107, 108);
-    Display->setTextSize(1.4);
-    Display->printf("Press any key");
-    Display->drawRect(12, 53, ((Display->height() / 2) + 2), ((Display->height() / 2) + 2), PRIMARY_COLOR);
-    Display->qrcode("github.com/geo-tp/Password-Manager", 13, 54, Display->height() / 2, 4);
+    Canvas.setTextColor(TEXT_COLOR);
+    Canvas.setTextSize(2);
+    Canvas.setCursor(getCenterOffset(title), 28);
+    Canvas.printf(title.c_str());
+    Canvas.setTextColor(PRIMARY_COLOR);
+    Canvas.fillRoundRect(92, 53, 133, ((Canvas.height() / 2) + 2), DEFAULT_ROUND_RECT, RECT_COLOR_DARK);
+    Canvas.drawRoundRect(92, 53, 133, ((Canvas.height() / 2) + 2), DEFAULT_ROUND_RECT, PRIMARY_COLOR);
+    Canvas.setTextColor(TEXT_COLOR);
+    Canvas.setTextSize(1.2);
+    Canvas.setCursor(126, 60);
+    Canvas.printf("Orig: geo-tp/");
+    Canvas.setCursor(126, 75);
+    Canvas.printf("Password-Manager");
+    Canvas.setCursor(126, 95);
+    Canvas.printf("New: nongxl/");
+    Canvas.setCursor(126, 110);
+    Canvas.printf("Password-Manager");
+    Canvas.setTextColor(PRIMARY_COLOR);
+    Canvas.setCursor(107, 122);
+    Canvas.setTextSize(1.4);
+    Canvas.printf(I18n::tr("Press any key").c_str());
+    Canvas.drawRect(12, 53, ((Canvas.height() / 2) + 2), ((Canvas.height() / 2) + 2), PRIMARY_COLOR);
 
     uint8_t currentBrightness = defaultBrightness;
     while (getBrightness() >= 50) {
         setBrightness(currentBrightness--);
         delay(12);
     }
+    pushCanvas();
 }
 
 void CardputerView::topBar(const std::string& title, bool submenu, bool searchBar) {
@@ -56,7 +65,7 @@ void CardputerView::topBar(const std::string& title, bool submenu, bool searchBa
     float sizeText; // pixels offset depending on text size
 
     clearTopBar();
-    Display->setTextSize(TEXT_MEDIUM);
+    Canvas.setTextSize(TEXT_MEDIUM);
 
     if (submenu) {
         drawSubMenuReturn(marginX+3, marginY); // for return <
@@ -66,21 +75,21 @@ void CardputerView::topBar(const std::string& title, bool submenu, bool searchBa
     }
     
     if (searchBar) {
-        Display->setTextColor(TEXT_COLOR);
+        Canvas.setTextColor(TEXT_COLOR);
 
         // Empty search query
-        const std::string searchQuery = title.empty() ? "Type to search" : title.substr(0, limiter);
-        drawSearchIcon(Display->width() - 20, marginY-2, 10, PRIMARY_COLOR);
-        offsetX = getCenterOffset(searchQuery, Display->width());
-        Display->setCursor(offsetX, marginY);
-        Display->printf(searchQuery.c_str());
+        const std::string searchQuery = title.empty() ? I18n::tr("Type to search") : title.substr(0, limiter);
+        drawSearchIcon(Canvas.width() - 20, marginY-2, 10, PRIMARY_COLOR);
+        offsetX = getCenterOffset(searchQuery, Canvas.width());
+        Canvas.setCursor(offsetX, marginY);
+        Canvas.printf(searchQuery.c_str());
     } else {
-        Display->setTextColor(TEXT_COLOR);
-        Display->setTextSize(TEXT_WIDE);
+        Canvas.setTextColor(TEXT_COLOR);
+        Canvas.setTextSize(TEXT_WIDE);
         auto truncatedTitle = truncateString(title, 22);
-        offsetX = getCenterOffset(truncatedTitle, Display->width());
-        Display->setCursor(offsetX, marginY);
-        Display->printf(truncatedTitle.c_str());
+        offsetX = getCenterOffset(truncatedTitle, Canvas.width());
+        Canvas.setCursor(offsetX, marginY);
+        Canvas.printf(truncatedTitle.c_str());
     }
 }
 
@@ -107,42 +116,45 @@ void CardputerView::horizontalSelectionWithIcons(
     clearMainView(5);
 
     // Icon
-    if (icons[selectedIndex] == "Create Vault") {
+    if (options[selectedIndex] == I18n::tr("Create Vault")) {
         drawFileIcon();
-    } else if (icons[selectedIndex] == "Load Vault") {
+    } else if (options[selectedIndex] == I18n::tr("Open Vault")) {
         drawVaultIcon();
-    } else if (icons[selectedIndex] == "Load File") {
+    } else if (options[selectedIndex] == I18n::tr("SD Vault")) {
         drawSdCardIcon();
-    } else if (icons[selectedIndex] == "Settings") {
+    } else if (options[selectedIndex] == I18n::tr("Import CSV")) {
+        drawCsvImportIcon();
+    } else if (options[selectedIndex] == I18n::tr("Settings")) {
         drawSettingsIcon();
-    } else if (icons[selectedIndex] == "New Password") {
+    } else if (options[selectedIndex] == I18n::tr("New Password")) {
         drawPlusIcon();
-    } else if (icons[selectedIndex] == "Del Password") {
+    } else if (options[selectedIndex] == I18n::tr("Del Password")) {
         drawMinusIcon();
-    } else if (icons[selectedIndex] == "My Passwords") {
+    } else if (options[selectedIndex] == I18n::tr("My Passwords")) {
         drawLockIcon();
     }
 
     // Name box
-    Display->fillRoundRect(38, 93, Display->width() - 77, 35, DEFAULT_ROUND_RECT, RECT_COLOR_DARK);
-    Display->drawRoundRect(38, 93, Display->width() - 77, 35, DEFAULT_ROUND_RECT, PRIMARY_COLOR);
+    Canvas.fillRoundRect(38, 93, Canvas.width() - 77, 35, DEFAULT_ROUND_RECT, RECT_COLOR_DARK);
+    Canvas.drawRoundRect(38, 93, Canvas.width() - 77, 35, DEFAULT_ROUND_RECT, PRIMARY_COLOR);
 
     // Name
-    Display->setTextSize(TEXT_BIG);
-    Display->setTextColor(TEXT_COLOR);
-    Display->setCursor(getCenterOffset(options[selectedIndex]), 110);
-    Display->printf(options[selectedIndex].c_str());
+    Canvas.setTextSize(TEXT_BIG);
+    Canvas.setTextColor(TEXT_COLOR);
+    Canvas.setCursor(getCenterOffset(options[selectedIndex]), 110);
+    Canvas.printf(options[selectedIndex].c_str());
 
     // Arrows for navigation
-    Display->setTextColor(RECT_COLOR_DARK);
-    Display->setCursor(17, 50);
-    Display->printf("<");
-    Display->setCursor(Display->width() - 30, 50);
-    Display->printf(">");
+    Canvas.setTextColor(RECT_COLOR_DARK);
+    Canvas.setCursor(17, 50);
+    Canvas.printf("<");
+    Canvas.setCursor(Canvas.width() - 30, 50);
+    Canvas.printf(">");
 
     // Reset text color to default
-    Display->setTextColor(PRIMARY_COLOR);
-    Display->setTextSize(TEXT_MEDIUM);
+    Canvas.setTextColor(PRIMARY_COLOR);
+    Canvas.setTextSize(TEXT_MEDIUM);
+    pushCanvas();
 }
 
 void CardputerView::horizontalSelectionWithoutIcons(
@@ -155,35 +167,36 @@ void CardputerView::horizontalSelectionWithoutIcons(
     clearMainView(5);
 
     // Box frame
-    Display->drawRoundRect(10, 35, Display->width() - 20, 90, DEFAULT_ROUND_RECT, PRIMARY_COLOR);
+    Canvas.drawRoundRect(10, 35, Canvas.width() - 20, 90, DEFAULT_ROUND_RECT, PRIMARY_COLOR);
 
     // Infos
-    Display->setTextSize(TEXT_WIDE);
-    Display->setTextColor(PRIMARY_COLOR);
-    Display->setCursor(getCenterOffset(description1), 48);
-    Display->printf(description1.c_str());
-    Display->setCursor(getCenterOffset(description2), 113);
-    Display->printf(description2.c_str());
+    Canvas.setTextSize(TEXT_WIDE);
+    Canvas.setTextColor(PRIMARY_COLOR);
+    Canvas.setCursor(getCenterOffset(description1), 48);
+    Canvas.printf(description1.c_str());
+    Canvas.setCursor(getCenterOffset(description2), 113);
+    Canvas.printf(description2.c_str());
 
     // Name box
-    Display->fillRoundRect(40, 63, Display->width() - 80, 35, DEFAULT_ROUND_RECT, RECT_COLOR_DARK);
-    Display->drawRoundRect(40, 63, Display->width() - 80, 35, DEFAULT_ROUND_RECT, RECT_COLOR_LIGHT);
+    Canvas.fillRoundRect(40, 63, Canvas.width() - 80, 35, DEFAULT_ROUND_RECT, RECT_COLOR_DARK);
+    Canvas.drawRoundRect(40, 63, Canvas.width() - 80, 35, DEFAULT_ROUND_RECT, RECT_COLOR_LIGHT);
 
     // Name
-    Display->setTextSize(TEXT_WIDE);
-    Display->setTextColor(TEXT_COLOR);
-    Display->setCursor(getCenterOffset(options[selectedIndex]), 80);
-    Display->printf(options[selectedIndex].c_str());
+    Canvas.setTextSize(TEXT_WIDE);
+    Canvas.setTextColor(TEXT_COLOR);
+    Canvas.setCursor(getCenterOffset(options[selectedIndex]), 80);
+    Canvas.printf(options[selectedIndex].c_str());
 
     // Arrows for navigation
-    Display->setCursor(20, 78);
-    Display->printf("<");
-    Display->setCursor(Display->width() - 27, 78);
-    Display->printf(">");
+    Canvas.setCursor(20, 78);
+    Canvas.printf("<");
+    Canvas.setCursor(Canvas.width() - 27, 78);
+    Canvas.printf(">");
 
     // Reset text color to default
-    Display->setTextColor(PRIMARY_COLOR);
-    Display->setTextSize(TEXT_MEDIUM);
+    Canvas.setTextColor(PRIMARY_COLOR);
+    Canvas.setTextSize(TEXT_MEDIUM);
+    pushCanvas();
 }
 
 void CardputerView::verticalSelection(
@@ -196,10 +209,10 @@ void CardputerView::verticalSelection(
 
     if (options.empty()) {
         clearMainView();
-        Display->setTextSize(TEXT_BIG);
-        Display->fillRoundRect(48, 59, 142, 36, DEFAULT_ROUND_RECT, RECT_COLOR_DARK);
-        Display->drawRoundRect(48, 59, 142, 36, DEFAULT_ROUND_RECT, PRIMARY_COLOR);
-        Display->drawCenterString("No results", 120, 70);
+        Canvas.setTextSize(TEXT_BIG);
+        Canvas.fillRoundRect(48, 59, 142, 36, DEFAULT_ROUND_RECT, RECT_COLOR_DARK);
+        Canvas.drawRoundRect(48, 59, 142, 36, DEFAULT_ROUND_RECT, PRIMARY_COLOR);
+        Canvas.drawCenterString(I18n::tr("No results").c_str(), 120, 70);
         return;
     }
 
@@ -228,14 +241,27 @@ void CardputerView::verticalSelectionSimple(
         int x = DEFAULT_MARGIN;
         int y = TOP_BAR_HEIGHT + (i * 26);
 
-        drawRect(isSelected, DEFAULT_MARGIN, y, Display->width() - 13, 22, 0);
+        drawRect(isSelected, DEFAULT_MARGIN, y, Canvas.width() - 13, 22, 0);
 
-        Display->setCursor(x + 10, y + 12);
-        Display->setTextSize(TEXT_LARGE);
-        Display->setTextColor(TEXT_COLOR);
+        Canvas.setCursor(x + 10, y + 12);
+        Canvas.setTextSize(TEXT_LARGE);
+        Canvas.setTextColor(TEXT_COLOR);
 
-        Display->printf(truncateString(options[index], 20).c_str());
+        Canvas.printf(truncateString(options[index], 20).c_str());
     }
+
+    // Scrollbar rendering
+    if (totalOptions > visibleRows) {
+        int trackX = Canvas.width() - 6;
+        int trackY = TOP_BAR_HEIGHT + 2;
+        int trackH = visibleRows * 26 - 4;
+        Canvas.fillRect(trackX, trackY, 4, trackH, RECT_COLOR_DARK);
+        
+        int thumbH = max(6, (int)(trackH * visibleRows / totalOptions));
+        int thumbY = trackY + (trackH - thumbH) * selectedIndex / (totalOptions - 1);
+        Canvas.fillRect(trackX, thumbY, 4, thumbH, PRIMARY_COLOR);
+    }
+    pushCanvas();
 }
 
 void CardputerView::verticalSelectionWithLabelsAndShortcuts(
@@ -260,45 +286,66 @@ void CardputerView::verticalSelectionWithLabelsAndShortcuts(
         int x = DEFAULT_MARGIN;
         int y = TOP_BAR_HEIGHT + (i * 26);
 
-        drawRect(isSelected, DEFAULT_MARGIN, y, Display->width() - 13, 22, 0);
+        drawRect(isSelected, DEFAULT_MARGIN, y, Canvas.width() - 13, 22, 0);
 
         // Label
-        Display->setTextSize(TEXT_SMALL);
-        auto labelWidth = Display->textWidth(optionLabels[index].c_str());
-        Display->fillRoundRect(x, y, labelWidth+15, 22, DEFAULT_ROUND_RECT, RECT_COLOR_DARK);
-        Display->drawRoundRect(x, y, labelWidth+16, 22, DEFAULT_ROUND_RECT, PRIMARY_COLOR);
-        Display->setCursor(x + 8, y + 12);
-        Display->setTextColor(PRIMARY_COLOR);
-        Display->printf(optionLabels[index].c_str());
+        Canvas.setTextSize(TEXT_SMALL);
+        auto labelWidth = Canvas.textWidth(optionLabels[index].c_str());
+        Canvas.fillRoundRect(x, y, labelWidth+15, 22, DEFAULT_ROUND_RECT, RECT_COLOR_DARK);
+        Canvas.drawRoundRect(x, y, labelWidth+16, 22, DEFAULT_ROUND_RECT, PRIMARY_COLOR);
+        Canvas.setCursor(x + 8, y + 12);
+        Canvas.setTextColor(PRIMARY_COLOR);
+        Canvas.printf(optionLabels[index].c_str());
 
         // Option principale
-        auto truncatedOption = truncateString(options[index], 18);
-        truncatedOption = optionLabels[index] == "Pass" ? std::string(truncatedOption.size(), '*') : truncatedOption;
-        Display->setCursor(labelWidth+28, y + 12);
-        Display->setTextSize(TEXT_WIDE);
-        Display->setTextColor(TEXT_COLOR);
-        Display->printf(truncatedOption.c_str());
+        auto truncatedOption = truncateString(options[index], 16);
+        truncatedOption = (optionLabels[index] == "Pass" || optionLabels[index] == "Password") ? std::string(truncatedOption.size(), '*') : truncatedOption;
+        
+        if (isSelected && shortcuts.empty()) {
+            Canvas.setCursor(labelWidth + 24, y + 12);
+            Canvas.setTextSize(TEXT_WIDE);
+            Canvas.setTextColor(TEXT_COLOR);
+            Canvas.printf("< %s >", truncatedOption.c_str());
+        } else {
+            Canvas.setCursor(labelWidth + 28, y + 12);
+            Canvas.setTextSize(TEXT_WIDE);
+            Canvas.setTextColor(TEXT_COLOR);
+            Canvas.printf(truncatedOption.c_str());
+        }
 
         // Raccourci
         if (!shortcuts.empty()) {
-            Display->fillRoundRect(Display->width() - 44, y - 1, 39, 22, DEFAULT_ROUND_RECT, RECT_COLOR_DARK);
-            Display->drawRoundRect(Display->width() - 45, y, 40, 22, DEFAULT_ROUND_RECT, PRIMARY_COLOR);
-            Display->setTextColor(TEXT_COLOR);
-            Display->setTextSize(TEXT_WIDE);
-            Display->setCursor(Display->width() - 28, y+12);
-            Display->printf(shortcuts[index].c_str());
+            Canvas.fillRoundRect(Canvas.width() - 44, y - 1, 39, 22, DEFAULT_ROUND_RECT, RECT_COLOR_DARK);
+            Canvas.drawRoundRect(Canvas.width() - 45, y, 40, 22, DEFAULT_ROUND_RECT, PRIMARY_COLOR);
+            Canvas.setTextColor(TEXT_COLOR);
+            Canvas.setTextSize(TEXT_WIDE);
+            Canvas.setCursor(Canvas.width() - 28, y+12);
+            Canvas.printf(shortcuts[index].c_str());
         }
 
+    }
+
+    // Scrollbar rendering
+    if (totalOptions > visibleRows) {
+        int trackX = Canvas.width() - 6;
+        int trackY = TOP_BAR_HEIGHT + 2;
+        int trackH = visibleRows * 26 - 4;
+        Canvas.fillRect(trackX, trackY, 4, trackH, RECT_COLOR_DARK);
+        
+        int thumbH = max(6, (int)(trackH * visibleRows / totalOptions));
+        int thumbY = trackY + (trackH - thumbH) * selectedIndex / (totalOptions - 1);
+        Canvas.fillRect(trackX, thumbY, 4, thumbH, PRIMARY_COLOR);
     }
     
     // Keyboard mention
     if (visibleMention) {
-        Display->setTextSize(TEXT_WIDE);
-        Display->setTextColor(PRIMARY_COLOR);
-        std::string mention = "Plug in USB as keyboard";
-        Display->setCursor(getCenterOffset(mention), 122);
-        Display->printf(mention.c_str());
+        Canvas.setTextSize(TEXT_WIDE);
+        Canvas.setTextColor(PRIMARY_COLOR);
+        std::string mention = I18n::tr("Plug in USB as keyboard");
+        Canvas.setCursor(getCenterOffset(mention), 122);
+        Canvas.printf(mention.c_str());
     }
+    pushCanvas();
 }
 
 void CardputerView::subMessage(std::string message, int delayMs) {
@@ -306,14 +353,16 @@ void CardputerView::subMessage(std::string message, int delayMs) {
     clearMainView(5);
 
     // Box frame
-    Display->drawRoundRect(10, 35, Display->width() - 20, 90, DEFAULT_ROUND_RECT, PRIMARY_COLOR);
+    Canvas.drawRoundRect(10, 35, Canvas.width() - 20, 90, DEFAULT_ROUND_RECT, PRIMARY_COLOR);
 
     // Description
-    Display->setTextSize(TEXT_WIDE);
-    Display->setTextColor(TEXT_COLOR);
-    Display->setCursor(getCenterOffset(message), 80);
-    Display->printf(message.c_str());
-    Display->setTextSize(TEXT_MEDIUM);
+    Canvas.setTextSize(TEXT_WIDE);
+    Canvas.setTextColor(TEXT_COLOR);
+    Canvas.setCursor(getCenterOffset(message), 80);
+    Canvas.printf(message.c_str());
+    Canvas.setTextSize(TEXT_MEDIUM);
+
+    pushCanvas();
 
     if (delayMs) {
         delay(delayMs);
@@ -325,13 +374,13 @@ void CardputerView::stringPrompt(std::string label, std::string value, bool back
     clearMainView(5);
 
     // Box frame
-    Display->drawRoundRect(10, 35, Display->width() - 20, 90, DEFAULT_ROUND_RECT, PRIMARY_COLOR);
+    Canvas.drawRoundRect(10, 35, Canvas.width() - 20, 90, DEFAULT_ROUND_RECT, PRIMARY_COLOR);
 
     // Description
-    Display->setTextSize(TEXT_MEDIUM);
-    Display->setTextColor(TEXT_COLOR);
-    Display->setCursor(getCenterOffset(label), 48);
-    Display->printf(label.c_str());
+    Canvas.setTextSize(TEXT_MEDIUM);
+    Canvas.setTextColor(TEXT_COLOR);
+    Canvas.setCursor(getCenterOffset(label), 48);
+    Canvas.printf(label.c_str());
 
     // Check the length of the input and truncate if necessary
     std::string truncatedInput;
@@ -342,32 +391,33 @@ void CardputerView::stringPrompt(std::string label, std::string value, bool back
     }
 
     // input
-    Display->setTextSize(TEXT_MEDIUM_LARGE);
-    Display->fillRoundRect(42, 62, 155, 25, DEFAULT_ROUND_RECT, RECT_COLOR_DARK);
-    Display->setCursor(51, 73);
-    Display->printf(truncatedInput.c_str());
+    Canvas.setTextSize(TEXT_MEDIUM_LARGE);
+    Canvas.fillRoundRect(42, 62, 155, 25, DEFAULT_ROUND_RECT, RECT_COLOR_DARK);
+    Canvas.setCursor(51, 73);
+    Canvas.printf(truncatedInput.c_str());
 
     size_t xPos = 110; 
     if (backButton) {
         // < button
-        Display->fillRoundRect(53, 95, 40, 20, DEFAULT_ROUND_RECT, RECT_COLOR_DARK);
-        Display->drawRoundRect(53, 95, 40, 20, DEFAULT_ROUND_RECT, PRIMARY_COLOR);
-        Display->setCursor(70, 105);
-        Display->printf("<");
+        Canvas.fillRoundRect(53, 95, 40, 20, DEFAULT_ROUND_RECT, RECT_COLOR_DARK);
+        Canvas.drawRoundRect(53, 95, 40, 20, DEFAULT_ROUND_RECT, PRIMARY_COLOR);
+        Canvas.setCursor(70, 105);
+        Canvas.printf("<");
         xPos = 135;
     }
 
     // Button ok
     if (value.length() < minLength) {
-        Display->fillRoundRect(xPos-30, 95, 80, 20, DEFAULT_ROUND_RECT, RECT_COLOR_DARK);
-        Display->drawRoundRect(xPos-30, 95, 80, 20, DEFAULT_ROUND_RECT, PRIMARY_COLOR);
+        Canvas.fillRoundRect(xPos-30, 95, 80, 20, DEFAULT_ROUND_RECT, RECT_COLOR_DARK);
+        Canvas.drawRoundRect(xPos-30, 95, 80, 20, DEFAULT_ROUND_RECT, PRIMARY_COLOR);
     } else {
-        Display->fillRoundRect(xPos-30, 95, 80, 20, DEFAULT_ROUND_RECT, PRIMARY_COLOR);
+        Canvas.fillRoundRect(xPos-30, 95, 80, 20, DEFAULT_ROUND_RECT, PRIMARY_COLOR);
     }
 
-    Display->setTextSize(TEXT_MEDIUM);
-    Display->setCursor(xPos+5, 106);
-    Display->printf("OK");
+    Canvas.setTextSize(TEXT_MEDIUM);
+    Canvas.setCursor(xPos+5, 106);
+    Canvas.printf("OK");
+    pushCanvas();
 }
 
 void CardputerView::confirmationPrompt(std::string label) {
@@ -375,26 +425,27 @@ void CardputerView::confirmationPrompt(std::string label) {
     clearMainView(5);
 
     // Box frame
-    Display->drawRoundRect(8, 35, Display->width() - 20, 90, DEFAULT_ROUND_RECT, PRIMARY_COLOR);
+    Canvas.drawRoundRect(8, 35, Canvas.width() - 20, 90, DEFAULT_ROUND_RECT, PRIMARY_COLOR);
 
     // Description
-    Display->setTextSize(TEXT_WIDE);
-    Display->setTextColor(TEXT_COLOR);
+    Canvas.setTextSize(TEXT_WIDE);
+    Canvas.setTextColor(TEXT_COLOR);
     auto truncatedLabel= truncateString(label, 24);
-    Display->setCursor(getCenterOffset(truncatedLabel), 62);
-    Display->printf(truncatedLabel.c_str());
-    Display->setTextSize(TEXT_MEDIUM);
+    Canvas.setCursor(getCenterOffset(truncatedLabel), 62);
+    Canvas.printf(truncatedLabel.c_str());
+    Canvas.setTextSize(TEXT_MEDIUM);
 
     // < button
-    Display->fillRoundRect(65, 85, 40, 20, DEFAULT_ROUND_RECT, RECT_COLOR_DARK);
-    Display->drawRoundRect(65, 85, 40, 20, DEFAULT_ROUND_RECT, PRIMARY_COLOR);
-    Display->setCursor(81, 96);
-    Display->printf("<");
+    Canvas.fillRoundRect(65, 85, 40, 20, DEFAULT_ROUND_RECT, RECT_COLOR_DARK);
+    Canvas.drawRoundRect(65, 85, 40, 20, DEFAULT_ROUND_RECT, PRIMARY_COLOR);
+    Canvas.setCursor(81, 96);
+    Canvas.printf("<");
 
     // ok button
-    Display->fillRoundRect(128, 85, 40, 20, DEFAULT_ROUND_RECT, PRIMARY_COLOR);
-    Display->setCursor(142, 96);
-    Display->printf("OK");
+    Canvas.fillRoundRect(128, 85, 40, 20, DEFAULT_ROUND_RECT, PRIMARY_COLOR);
+    Canvas.setCursor(142, 96);
+    Canvas.printf("OK");
+    pushCanvas();
 }
 
 void CardputerView::value(std::string label, std::string value) {
@@ -404,65 +455,66 @@ void CardputerView::value(std::string label, std::string value) {
     float textSize = TEXT_BIG;
 
     // Adjust text size to fit the screen width
-    adjustTextSizeToFit(value, Display->width() - 40, textSize);
+    adjustTextSizeToFit(value, Canvas.width() - 40, textSize);
 
     // Determine position
     auto x = getCenterOffset(value);
     auto y = 40;
-    auto biggerThanScreen = Display->textWidth(value.c_str()) > Display->width();
+    auto biggerThanScreen = Canvas.textWidth(value.c_str()) > Canvas.width();
 
     // Draw background if the text fits on the screen
     if (!biggerThanScreen) {
         y = 60;
-        Display->fillRoundRect(x - 9, y - 15, Display->textWidth(value.c_str()) + 18, 32, DEFAULT_ROUND_RECT, RECT_COLOR_DARK);
-        Display->drawRoundRect(x - 9, y - 15, Display->textWidth(value.c_str()) + 18, 32, DEFAULT_ROUND_RECT, RECT_COLOR_LIGHT);
+        Canvas.fillRoundRect(x - 9, y - 15, Canvas.textWidth(value.c_str()) + 18, 32, DEFAULT_ROUND_RECT, RECT_COLOR_DARK);
+        Canvas.drawRoundRect(x - 9, y - 15, Canvas.textWidth(value.c_str()) + 18, 32, DEFAULT_ROUND_RECT, RECT_COLOR_LIGHT);
     }
 
-    Display->setCursor(x, y);
-    Display->setTextColor(TEXT_COLOR);
-    Display->printf(value.c_str());
+    Canvas.setCursor(x, y);
+    Canvas.setTextColor(TEXT_COLOR);
+    Canvas.printf(value.c_str());
 
     // Display "M" button
-    Display->setTextSize(1.6);
-    Display->fillRoundRect(38, 95, 20, 15, DEFAULT_ROUND_RECT, PRIMARY_COLOR);
-    Display->setTextColor(TEXT_COLOR);
-    Display->setCursor(45, 102);
-    Display->printf("m");
+    Canvas.setTextSize(TEXT_MEDIUM);
+    Canvas.fillRoundRect(15, 105, 18, 16, DEFAULT_ROUND_RECT, PRIMARY_COLOR);
+    Canvas.setTextColor(TEXT_COLOR);
+    Canvas.setCursor(20, 114);
+    Canvas.printf("m");
 
-    Display->setCursor(68, 103);
-    Display->setTextColor(PRIMARY_COLOR);
-    Display->printf("to modify field");
+    Canvas.setCursor(38, 114);
+    Canvas.setTextColor(PRIMARY_COLOR);
+    Canvas.printf("modify");
 
     // Display "OK" button
-    Display->fillRoundRect(33, 117, 30, 15, DEFAULT_ROUND_RECT, PRIMARY_COLOR);
-    Display->setTextColor(TEXT_COLOR);
-    Display->setCursor(40, 125);
-    Display->printf("ok");
+    Canvas.fillRoundRect(125, 105, 26, 16, DEFAULT_ROUND_RECT, PRIMARY_COLOR);
+    Canvas.setTextColor(TEXT_COLOR);
+    Canvas.setCursor(130, 114);
+    Canvas.printf("ok");
 
-    Display->setCursor(72, 125);
-    Display->setTextColor(PRIMARY_COLOR);
-    Display->printf("to send via USB");
+    Canvas.setCursor(156, 114);
+    Canvas.setTextColor(PRIMARY_COLOR);
+    Canvas.printf("type");
 
-    Display->setTextColor(TEXT_COLOR);
+    Canvas.setTextColor(TEXT_COLOR);
+    pushCanvas();
 }
 
 void CardputerView::drawRect(bool selected, uint8_t margin, uint16_t startY, uint16_t sizeX, uint16_t sizeY, uint16_t stepY) {
         // Draw rect
         if (selected) {
-            Display->fillRoundRect(margin, startY + stepY, sizeX, sizeY, DEFAULT_ROUND_RECT, PRIMARY_COLOR);
-            Display->setTextColor(TEXT_COLOR);
+            Canvas.fillRoundRect(margin, startY + stepY, sizeX, sizeY, DEFAULT_ROUND_RECT, PRIMARY_COLOR);
+            Canvas.setTextColor(TEXT_COLOR);
         } else {
-            Display->fillRoundRect(margin, startY + stepY , sizeX, sizeY, DEFAULT_ROUND_RECT, RECT_COLOR_DARK);
-            Display->drawRoundRect(margin, startY + stepY, sizeX, sizeY, DEFAULT_ROUND_RECT, PRIMARY_COLOR);
-            Display->setTextColor(TEXT_COLOR);
+            Canvas.fillRoundRect(margin, startY + stepY , sizeX, sizeY, DEFAULT_ROUND_RECT, RECT_COLOR_DARK);
+            Canvas.drawRoundRect(margin, startY + stepY, sizeX, sizeY, DEFAULT_ROUND_RECT, PRIMARY_COLOR);
+            Canvas.setTextColor(TEXT_COLOR);
         }
 }
 
 void CardputerView::drawSubMenuReturn(uint8_t x, uint8_t y) {
-    Display->setTextSize(TEXT_WIDE);
-    Display->setTextColor(PRIMARY_COLOR);
-    Display->setCursor(x, y);
-    Display->printf("<");
+    Canvas.setTextSize(TEXT_WIDE);
+    Canvas.setTextColor(PRIMARY_COLOR);
+    Canvas.setCursor(x, y);
+    Canvas.printf("<");
 }
 
 void CardputerView::drawSearchIcon(int x, int y, int size, uint16_t color) {
@@ -470,26 +522,26 @@ void CardputerView::drawSearchIcon(int x, int y, int size, uint16_t color) {
     int handleLength = size / 2;
 
     // Dessiner cercle
-    Display->drawCircle(x, y, radius, color);
+    Canvas.drawCircle(x, y, radius, color);
     // Dessiner poignée
-    Display->drawLine(x + radius, y + radius, x + radius + handleLength, y + radius + handleLength, color);
+    Canvas.drawLine(x + radius, y + radius, x + radius + handleLength, y + radius + handleLength, color);
 }
 
 void CardputerView::clearMainView(uint8_t offsetY) {
-    Display->fillRect(0, TOP_BAR_HEIGHT-offsetY, Display->width(), Display->height(), BACKGROUND_COLOR);
+    Canvas.fillRect(0, TOP_BAR_HEIGHT-offsetY, Canvas.width(), Canvas.height(), BACKGROUND_COLOR);
 }
 
 void CardputerView::clearTopBar() {
-    Display->fillRect(0, 0, Display->width(), TOP_BAR_HEIGHT, BACKGROUND_COLOR);
+    Canvas.fillRect(0, 0, Canvas.width(), TOP_BAR_HEIGHT, BACKGROUND_COLOR);
 }
 
 void CardputerView::debug(const std::string& message) {
-    Display->setTextSize(TEXT_MEDIUM);
-    Display->fillScreen(TFT_BLACK);
-    Display->setCursor(100, 10);
-    Display->printf("DEBUG");
-    Display->setCursor(10, 50);
-    Display->printf(message.c_str());
+    Canvas.setTextSize(TEXT_MEDIUM);
+    Canvas.fillScreen(TFT_BLACK);
+    Canvas.setCursor(100, 10);
+    Canvas.printf("DEBUG");
+    Canvas.setCursor(10, 50);
+    Canvas.printf(message.c_str());
     delay(3000);
 }
 
@@ -503,7 +555,7 @@ uint8_t CardputerView::getBrightness() {
 
 int CardputerView::getCenterOffset(const std::string& text, int screenWidth) {
     // Measure the width of the text in pixels using the current font and size
-    int textWidth = Display->textWidth(text.c_str());
+    int textWidth = Canvas.textWidth(text.c_str());
 
     // Calculate the centered X position
     return (screenWidth - textWidth) / 2;
@@ -516,74 +568,74 @@ void CardputerView::drawVaultIcon(int x, int y, uint16_t color, size_t w, size_t
     int lidHeight = 20; // Hauteur du couvercle
 
     // Fond de l'icône
-    Display->fillRect(x - 5, y - 5, width + 10, height + lidHeight + 10, BACKGROUND_COLOR);
+    Canvas.fillRect(x - 5, y - 5, width + 10, height + lidHeight + 10, BACKGROUND_COLOR);
 
     // Dessin du coffre
     // Base rectangulaire du coffre
-    Display->fillRect(x, y + lidHeight, width, height, PRIMARY_COLOR);
+    Canvas.fillRect(x, y + lidHeight, width, height, PRIMARY_COLOR);
 
     // Dessin du couvercle
-    Display->fillRect(x, y, width, lidHeight, PRIMARY_COLOR);
+    Canvas.fillRect(x, y, width, lidHeight, PRIMARY_COLOR);
 
     // Dessin de la séparation entre le couvercle et la base
-    Display->drawLine(x, y + lidHeight, x + width, y + lidHeight, RECT_COLOR_DARK);
+    Canvas.drawLine(x, y + lidHeight, x + width, y + lidHeight, RECT_COLOR_DARK);
 
     // Ajout d'une poignée rectangulaire sur le couvercle
     int handleWidth = 30;
     int handleHeight = 5;
-    Display->fillRect(x + (width / 2) - (handleWidth / 2), y + 5, handleWidth, handleHeight, RECT_COLOR_DARK);
+    Canvas.fillRect(x + (width / 2) - (handleWidth / 2), y + 5, handleWidth, handleHeight, RECT_COLOR_DARK);
 
     // Serrure centrale
     int lockWidth = 12;
     int lockHeight = 18;
     int lockX = x + (width / 2) - (lockWidth / 2);
     int lockY = y + lidHeight + (height / 2) - (lockHeight / 2);
-    Display->fillRect(lockX, lockY, lockWidth, lockHeight, RECT_COLOR_DARK);
+    Canvas.fillRect(lockX, lockY, lockWidth, lockHeight, RECT_COLOR_DARK);
 
     // Dessin de l'intérieur de la serrure (cylindre)
     int lockInnerWidth = 4;
     int lockInnerHeight = 6;
     int lockInnerX = lockX + (lockWidth / 2) - (lockInnerWidth / 2);
     int lockInnerY = lockY + 6;
-    Display->fillRect(lockInnerX, lockInnerY, lockInnerWidth, lockInnerHeight, PRIMARY_COLOR);
+    Canvas.fillRect(lockInnerX, lockInnerY, lockInnerWidth, lockInnerHeight, PRIMARY_COLOR);
 
     // Renforcement visuel avec des contours
-    Display->drawRect(x, y, width, lidHeight, RECT_COLOR_DARK); // Contour du couvercle
-    Display->drawRect(x, y + lidHeight, width, height, RECT_COLOR_DARK); // Contour de la base
+    Canvas.drawRect(x, y, width, lidHeight, RECT_COLOR_DARK); // Contour du couvercle
+    Canvas.drawRect(x, y + lidHeight, width, height, RECT_COLOR_DARK); // Contour de la base
 
     // Ajout de renforts sur le coffre
     int strapWidth = 4;
-    Display->fillRect(x + 10, y + lidHeight, strapWidth, height, RECT_COLOR_DARK); // Renfort gauche
-    Display->fillRect(x + width - 10 - strapWidth, y + lidHeight, strapWidth, height, RECT_COLOR_DARK); // Renfort droit
+    Canvas.fillRect(x + 10, y + lidHeight, strapWidth, height, RECT_COLOR_DARK); // Renfort gauche
+    Canvas.fillRect(x + width - 10 - strapWidth, y + lidHeight, strapWidth, height, RECT_COLOR_DARK); // Renfort droit
 }
 
 void CardputerView::drawSettingsIcon(int x, int y) {
-  Display->fillRect(x,y,80,80,BACKGROUND_COLOR);
+  Canvas.fillRect(x,y,80,80,BACKGROUND_COLOR);
   int i=0;
   for(i=0;i<6;i++) {
-    Display->fillArc(40 + x, 40 + y, 30, 20, 15 + 60 * i, 45 + 60 * i, PRIMARY_COLOR);
+    Canvas.fillArc(40 + x, 40 + y, 30, 20, 15 + 60 * i, 45 + 60 * i, PRIMARY_COLOR);
   }
-  Display->fillArc(40 + x, 40 + y, 22, 8, 0, 360, PRIMARY_COLOR);
+  Canvas.fillArc(40 + x, 40 + y, 22, 8, 0, 360, PRIMARY_COLOR);
 }
 
 void CardputerView::drawFileIcon(int x, int y) {
-    Display->fillRect(x-10, y, 90, 80, BACKGROUND_COLOR);
+    Canvas.fillRect(x-10, y, 90, 80, BACKGROUND_COLOR);
 
     int iconW = 58;  // Largeur de l'icône
     int iconH = 72;  // Hauteur de l'icône
     int foldSize = iconH / 4;  // Taille du pli en haut à droite
 
     // Dessin du fichier
-    Display->fillRect(x, y, iconW, iconH, RECT_COLOR_DARK);
-    Display->drawRect(x, y, iconW, iconH, PRIMARY_COLOR);
+    Canvas.fillRect(x, y, iconW, iconH, RECT_COLOR_DARK);
+    Canvas.drawRect(x, y, iconW, iconH, PRIMARY_COLOR);
 
     // Effacer les coins pour le pli
-    Display->fillRect(x + iconW - foldSize, y - 1, foldSize, 2, BACKGROUND_COLOR);
-    Display->fillRect(x + iconW - 1, y, 2, foldSize, BACKGROUND_COLOR);
-    Display->fillTriangle(x + iconW, y, x + iconW - foldSize, y, x + iconW, y + foldSize, BACKGROUND_COLOR);
+    Canvas.fillRect(x + iconW - foldSize, y - 1, foldSize, 2, BACKGROUND_COLOR);
+    Canvas.fillRect(x + iconW - 1, y, 2, foldSize, BACKGROUND_COLOR);
+    Canvas.fillTriangle(x + iconW, y, x + iconW - foldSize, y, x + iconW, y + foldSize, BACKGROUND_COLOR);
 
     // Dessin du pli
-    Display->drawTriangle(
+    Canvas.drawTriangle(
         x + iconW - foldSize, y,
         x + iconW - foldSize, y + foldSize - 1,
         x + iconW - 1, y + foldSize - 1,
@@ -598,23 +650,23 @@ void CardputerView::drawFileIcon(int x, int y) {
     int lidHeight = chestHeight / 3;  // Hauteur du couvercle
 
     // Base du coffre
-    Display->fillRect(chestX, chestY + lidHeight, chestWidth, chestHeight - lidHeight, PRIMARY_COLOR);
-    Display->drawRect(chestX, chestY + lidHeight, chestWidth, chestHeight - lidHeight, RECT_COLOR_DARK);
+    Canvas.fillRect(chestX, chestY + lidHeight, chestWidth, chestHeight - lidHeight, PRIMARY_COLOR);
+    Canvas.drawRect(chestX, chestY + lidHeight, chestWidth, chestHeight - lidHeight, RECT_COLOR_DARK);
 
     // Couvercle du coffre
-    Display->fillRect(chestX, chestY, chestWidth, lidHeight, PRIMARY_COLOR);
-    Display->drawRect(chestX, chestY, chestWidth, lidHeight, RECT_COLOR_DARK);
+    Canvas.fillRect(chestX, chestY, chestWidth, lidHeight, PRIMARY_COLOR);
+    Canvas.drawRect(chestX, chestY, chestWidth, lidHeight, RECT_COLOR_DARK);
 
     // Serrure du coffre
     int lockWidth = chestWidth / 6;
     int lockHeight = chestHeight / 6;
     int lockX = chestX + (chestWidth / 2) - (lockWidth / 2);
     int lockY = chestY + lidHeight + (chestHeight / 2) - (lockHeight / 2);
-    Display->fillRect(lockX, lockY-4, lockWidth, lockHeight, RECT_COLOR_DARK);
+    Canvas.fillRect(lockX, lockY-4, lockWidth, lockHeight, RECT_COLOR_DARK);
 }
 
 void CardputerView::drawSdCardIcon(int x, int y) {
-    Display->fillRect(x-10, y, 90, 80, BACKGROUND_COLOR);
+    Canvas.fillRect(x-10, y, 90, 80, BACKGROUND_COLOR);
 
     // Taille de l'icône
     int cardWidth = 60;  // Largeur de la carte SD
@@ -623,7 +675,7 @@ void CardputerView::drawSdCardIcon(int x, int y) {
     int notchHeight = 15; // Hauteur de l'encoche
 
     // Dessiner le corps principal de la carte SD
-    Display->drawRoundRect(x, y, cardWidth, cardHeight, DEFAULT_ROUND_RECT, PRIMARY_COLOR);
+    Canvas.drawRoundRect(x, y, cardWidth, cardHeight, DEFAULT_ROUND_RECT, PRIMARY_COLOR);
 
     // Dessiner les contacts métalliques
     int contactWidth = 6; // Largeur de chaque contact
@@ -637,26 +689,26 @@ void CardputerView::drawSdCardIcon(int x, int y) {
     int innerRectY = y + 8;
     int innerRectWidth = cardWidth - 16;
     int innerRectHeight = cardHeight - 20;
-    Display->fillRoundRect(innerRectX, innerRectY, innerRectWidth, innerRectHeight, DEFAULT_ROUND_RECT, RECT_COLOR_DARK);
-    Display->drawRoundRect(innerRectX, innerRectY, innerRectWidth, innerRectHeight, DEFAULT_ROUND_RECT, PRIMARY_COLOR);
+    Canvas.fillRoundRect(innerRectX, innerRectY, innerRectWidth, innerRectHeight, DEFAULT_ROUND_RECT, RECT_COLOR_DARK);
+    Canvas.drawRoundRect(innerRectX, innerRectY, innerRectWidth, innerRectHeight, DEFAULT_ROUND_RECT, PRIMARY_COLOR);
 
     // // Dessiner "SD" au milieu du carré central
     int textX = innerRectX + innerRectWidth / 2;
     int textY = innerRectY + 10 + innerRectHeight / 2;
 
-    Display->setTextSize(2); // Taille du texte
-    Display->setTextColor(PRIMARY_COLOR);
-    Display->setCursor(textX - (Display->textWidth("SD") / 2), textY - (Display->fontHeight() / 2));
-    Display->print("SD");
+    Canvas.setTextSize(2); // Taille du texte
+    Canvas.setTextColor(PRIMARY_COLOR);
+    Canvas.setCursor(textX - (Canvas.textWidth("SD") / 2), textY - (Canvas.fontHeight() / 2));
+    Canvas.print("SD");
 
 
     for (int i = 0; i < numContacts; i++) {
-        Display->fillRect(contactStartX + i * (contactWidth + contactSpacing), contactStartY, contactWidth, 6, PRIMARY_COLOR);
+        Canvas.fillRect(contactStartX + i * (contactWidth + contactSpacing), contactStartY, contactWidth, 6, PRIMARY_COLOR);
     }
 }
 
 void CardputerView::drawLockIcon(int x, int y, uint16_t color, size_t w, size_t h) {
-    Display->fillRect(x-10, y, 90, 80, BACKGROUND_COLOR);
+    Canvas.fillRect(x-10, y, 90, 80, BACKGROUND_COLOR);
     int lockWidth = w;     // Largeur du corps du cadenas
     int lockHeight = h;    // Hauteur du corps du cadenas
     int shackleWidth = 40;  // Largeur de l'anse
@@ -664,92 +716,123 @@ void CardputerView::drawLockIcon(int x, int y, uint16_t color, size_t w, size_t 
     int shackleOffset = 10; // Décalage vertical de l'anse par rapport au corps
 
     // Fond de l'icône
-    Display->fillRect(x - lockWidth / 2 - 2, y - shackleHeight - lockHeight - 4, 
+    Canvas.fillRect(x - lockWidth / 2 - 2, y - shackleHeight - lockHeight - 4, 
                       lockWidth + 4, lockHeight + shackleHeight + 6, BACKGROUND_COLOR);
 
     // Dessiner l'anse
     int shackleStartX = x - shackleWidth / 2;
     int shackleStartY = y - lockHeight - shackleOffset;
-    Display->fillArc(shackleStartX + shackleWidth / 2, shackleStartY + shackleHeight / 2,
+    Canvas.fillArc(shackleStartX + shackleWidth / 2, shackleStartY + shackleHeight / 2,
                      shackleWidth / 2, shackleWidth / 2 - 4, 180, 360, color);
 
     // Dessiner le corps du cadenas
     int lockX = x - lockWidth / 2;
     int lockY = y - lockHeight;
-    Display->fillRect(lockX, lockY, lockWidth, lockHeight, color);
+    Canvas.fillRect(lockX, lockY, lockWidth, lockHeight, color);
 
     // Dessiner l'intérieur du cadenas
     int innerLockWidth = lockWidth - 4;
     int innerLockHeight = lockHeight - 4;
-    Display->fillRect(lockX + 2, lockY + 2, innerLockWidth, innerLockHeight, RECT_COLOR_DARK);
+    Canvas.fillRect(lockX + 2, lockY + 2, innerLockWidth, innerLockHeight, RECT_COLOR_DARK);
 
     // Ajouter un cercle pour représenter la serrure
     int lockCenterX = lockX + lockWidth / 2;
     int lockCenterY = lockY + lockHeight / 2;
     int lockHoleRadius = 5;
 
-    Display->drawCircle(lockCenterX, lockCenterY, lockHoleRadius, RECT_COLOR_DARK);
-    Display->fillCircle(lockCenterX, lockCenterY, lockHoleRadius - 2, color);
+    Canvas.drawCircle(lockCenterX, lockCenterY, lockHoleRadius, RECT_COLOR_DARK);
+    Canvas.fillCircle(lockCenterX, lockCenterY, lockHoleRadius - 2, color);
 }
 
 void CardputerView::drawPlusIcon(int x, int y, uint16_t color) {
-    Display->fillRect(x-30, y-90, 120, 90, BACKGROUND_COLOR);
+    Canvas.fillRect(x-30, y-90, 120, 90, BACKGROUND_COLOR);
     int size = 50;
     int thickness = size / 5; // Épaisseur des lignes
     int halfSize = size / 2;
 
     // Fond de l'icône
-    Display->fillRect(x - size / 2 - 2, y - size / 2 - 2, size + 4, size + 4, BACKGROUND_COLOR);
+    Canvas.fillRect(x - size / 2 - 2, y - size / 2 - 2, size + 4, size + 4, BACKGROUND_COLOR);
 
     // Ligne horizontale
-    Display->fillRect(x - halfSize, y - thickness / 2, size, thickness, RECT_COLOR_DARK);
-    Display->drawRect(x - halfSize, y - thickness / 2, size, thickness, color);
+    Canvas.fillRect(x - halfSize, y - thickness / 2, size, thickness, RECT_COLOR_DARK);
+    Canvas.drawRect(x - halfSize, y - thickness / 2, size, thickness, color);
 
     // Ligne verticale
-    Display->fillRect(x - thickness / 2, y - halfSize, thickness, size, RECT_COLOR_DARK);
-    Display->drawRect(x - thickness / 2, y - halfSize, thickness, size, color);
+    Canvas.fillRect(x - thickness / 2, y - halfSize, thickness, size, RECT_COLOR_DARK);
+    Canvas.drawRect(x - thickness / 2, y - halfSize, thickness, size, color);
 }
 
 void CardputerView::drawMinusIcon(int x, int y, uint16_t color) {
-    Display->fillRect(x-30, y-90, 120, 90, BACKGROUND_COLOR);
+    Canvas.fillRect(x-30, y-90, 120, 90, BACKGROUND_COLOR);
     int size = 50;
     int thickness = size / 5;
     int halfSize = size / 2;
 
     // Fond de l'icône
-    Display->fillRect(x - size / 2 - 2, y - size / 2 - 2, size + 4, size + 4, BACKGROUND_COLOR);
+    Canvas.fillRect(x - size / 2 - 2, y - size / 2 - 2, size + 4, size + 4, BACKGROUND_COLOR);
 
     // Ligne horizontale
-    Display->fillRect(x - halfSize, y - thickness / 2, size, thickness, RECT_COLOR_DARK);
-    Display->drawRect(x - halfSize, y - thickness / 2, size, thickness, color);
+    Canvas.fillRect(x - halfSize, y - thickness / 2, size, thickness, RECT_COLOR_DARK);
+    Canvas.drawRect(x - halfSize, y - thickness / 2, size, thickness, color);
 }
 
 
 std::string CardputerView::truncateString(const std::string& input, size_t maxLength) {
-    const std::string ellipsis = "...";
-
-    if (input.length() <= maxLength) {
-        return input;
+    // UTF-8 character length counting & truncating safe logic
+    size_t charCount = 0;
+    size_t byteIdx = 0;
+    while (byteIdx < input.size()) {
+        unsigned char c = (unsigned char)input[byteIdx];
+        if (c < 0x80) byteIdx += 1;
+        else if ((c & 0xE0) == 0xC0) byteIdx += 2;
+        else if ((c & 0xF0) == 0xE0) byteIdx += 3;
+        else if ((c & 0xF8) == 0xF0) byteIdx += 4;
+        else byteIdx += 1;
+        
+        charCount++;
+        if (charCount >= maxLength && byteIdx < input.size()) {
+            return input.substr(0, byteIdx) + "..";
+        }
     }
-
-    // Calcul char number each side
-    size_t halfLength = (maxLength - ellipsis.length()) / 2;
-
-    // Start of the fist string, end of the second
-    std::string firstPart = input.substr(0, halfLength);
-    std::string secondPart = input.substr(input.length() - halfLength);
-
-    // Concat with "..."
-    return firstPart + ellipsis + secondPart;
+    return input;
 }
 
 void CardputerView::adjustTextSizeToFit(const std::string& text, uint16_t maxWidth, float textSize) {
-    Display->setTextSize(textSize);
+    Canvas.setTextSize(textSize);
     
-    while (Display->textWidth(text.c_str()) > maxWidth && textSize > TEXT_WIDE) {
+    while (Canvas.textWidth(text.c_str()) > maxWidth && textSize > TEXT_WIDE) {
         textSize-= 0.01; // Réduit progressivement la taille du texte
-        Display->setTextSize(textSize);
+        Canvas.setTextSize(textSize);
     }
+}
+
+void CardputerView::drawCsvImportIcon(int x, int y) {
+    Canvas.fillRect(x - 10, y, 90, 80, BACKGROUND_COLOR);
+
+    int cardWidth = 60;
+    int cardHeight = 70;
+
+    // 绘制框体
+    Canvas.drawRoundRect(x, y, cardWidth, cardHeight, DEFAULT_ROUND_RECT, PRIMARY_COLOR);
+
+    // 内部背景
+    int innerX = x + 6;
+    int innerY = y + 6;
+    int innerW = cardWidth - 12;
+    int innerH = cardHeight - 12;
+    Canvas.fillRoundRect(innerX, innerY, innerW, innerH, DEFAULT_ROUND_RECT, RECT_COLOR_DARK);
+
+    // "CSV" 文字
+    Canvas.setTextSize(2);
+    Canvas.setTextColor(PRIMARY_COLOR);
+    Canvas.setCursor(x + 13, y + 16);
+    Canvas.print("CSV");
+
+    // 向下导入箭头
+    int arrowX = x + 30;
+    int arrowY = y + 44;
+    Canvas.fillRect(arrowX - 3, arrowY - 8, 6, 12, PRIMARY_COLOR);
+    Canvas.fillTriangle(arrowX - 8, arrowY + 4, arrowX + 8, arrowY + 4, arrowX, arrowY + 12, PRIMARY_COLOR);
 }
 
 }

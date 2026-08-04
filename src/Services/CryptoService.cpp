@@ -10,9 +10,8 @@ CryptoService::CryptoService() {}
 std::vector<uint8_t> CryptoService::generateHardwareRandom(size_t size) {
     // Get entropy from esp32 HRNG
     std::vector<uint8_t> randomData(size);
-    bootloader_random_enable();
+    // No need for bootloader_random_enable() in application context
     esp_fill_random(randomData.data(), randomData.size());
-    bootloader_random_disable();
     
     return randomData;
 }
@@ -112,39 +111,74 @@ std::vector<uint8_t> CryptoService::encryptWithPassphrase(const std::string& dat
     std::string saltStr(salt.begin(), salt.end());
     auto key = deriveKeyFromPassphrase(passphrase, saltStr, 16);
 
-    std::vector<uint8_t> dataBytes(data.begin(), data.end());
+    size_t dataLen = data.size();
+    size_t padding = 16 - (dataLen % 16);
+    size_t totalLen = dataLen + padding;
 
-    // Padding for size to be multiple of 16
-    size_t padding = 16 - (dataBytes.size() % 16);
-    dataBytes.insert(dataBytes.end(), padding, static_cast<uint8_t>(padding));
+    // Allocate final vector directly to avoid multiple copies in RAM
+    std::vector<uint8_t> encrypted(totalLen);
+    std::memcpy(encrypted.data(), data.data(), dataLen);
+    std::memset(encrypted.data() + dataLen, static_cast<uint8_t>(padding), padding);
 
-    return encryptAES(dataBytes, key);
+    // Encrypt in-place using mbedtls
+    mbedtls_aes_context aes;
+    mbedtls_aes_init(&aes);
+    mbedtls_aes_setkey_enc(&aes, key.data(), 128);
+
+    for (size_t i = 0; i < totalLen; i += 16) {
+        mbedtls_aes_crypt_ecb(&aes, MBEDTLS_AES_ENCRYPT, encrypted.data() + i, encrypted.data() + i);
+    }
+    mbedtls_aes_free(&aes);
+
+    return encrypted;
 }
 
 std::string CryptoService::decryptWithPassphrase(const std::vector<uint8_t>& encryptedData, const std::string& passphrase, const std::vector<uint8_t>& salt) {
+    if (encryptedData.empty() || encryptedData.size() % 16 != 0) {
+        return "";
+    }
+
     std::string saltStr(salt.begin(), salt.end());
     auto key = deriveKeyFromPassphrase(passphrase, saltStr, 16);
 
-    auto decrypted = decryptAES(encryptedData, key);
+    // Decrypt directly into string buffer to avoid extra std::vector copies
+    std::string decrypted;
+    decrypted.resize(encryptedData.size());
+
+    mbedtls_aes_context aes;
+    mbedtls_aes_init(&aes);
+    mbedtls_aes_setkey_dec(&aes, key.data(), 128);
+
+    for (size_t i = 0; i < encryptedData.size(); i += 16) {
+        mbedtls_aes_crypt_ecb(&aes, MBEDTLS_AES_DECRYPT, encryptedData.data() + i, reinterpret_cast<uint8_t*>(&decrypted[0]) + i);
+    }
+    mbedtls_aes_free(&aes);
 
     // Supprimer le padding
+    if (decrypted.empty()) {
+        return "";
+    }
     uint8_t padding = decrypted.back();
 
     // Verif du padding
-    if (padding == 0 || padding > 16) {
+    if (padding == 0 || padding > 16 || padding > decrypted.size()) {
         return ""; 
     }
-    decrypted.resize(decrypted.size() - padding);
 
-    // Convert string
-    return std::string(decrypted.begin(), decrypted.end());
+    for (size_t i = decrypted.size() - padding; i < decrypted.size(); i++) {
+        if (decrypted[i] != static_cast<char>(padding)) {
+            return ""; // Invalid PKCS7 padding
+        }
+    }
+
+    decrypted.resize(decrypted.size() - padding);
+    return decrypted;
 }
 
 std::vector<uint8_t> CryptoService::generateSalt(size_t saltSize) {
     std::vector<uint8_t> salt(saltSize);
-    bootloader_random_enable();
+    // No need for bootloader_random_enable() in application context
     esp_fill_random(salt.data(), salt.size());
-    bootloader_random_disable();
     return salt;
 }
 

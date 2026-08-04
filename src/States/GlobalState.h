@@ -18,7 +18,7 @@ private:
     // Char and entry limit
     size_t maxInputCharCount = 24;
     size_t maxInputCharPasswordCount = 128;
-    size_t maxSavedPasswords = 100;
+    size_t maxSavedPasswords = 500;
 
     // Encryption size
     size_t saltSize = 16;
@@ -31,10 +31,14 @@ private:
     std::string nvsScreenBrightness = "screenBright";
     std::string nvsInactivityScreenTimeout = "screenOffTime";
     std::string nvsInactivityLockTimeout = "vaultLockTime";
+    std::string nvsThemeColor = "themeColor";
+    std::string nvsLanguage = "appLanguage";
 
     // User config
     std::string selectedKeyboardLayout = "";
     uint8_t selectedScreenBrightness = 140;
+    uint16_t themePrimaryColor = 0xfc20; // Default Orange/Yellow
+    std::string selectedLanguage = "English";
     std::string defaultVaultPath = "/vaults";
 
     // Last Vault
@@ -106,10 +110,14 @@ public:
     const std::string& getNvsScreenBrightness() const { return nvsScreenBrightness; }
     const std::string& getNvsInactivityScreenTimeout() const { return nvsInactivityScreenTimeout; }
     const std::string& getNvsInactivityLockTimeout() const { return nvsInactivityLockTimeout; }
+    const std::string& getNvsThemeColor() const { return nvsThemeColor; }
+    const std::string& getNvsLanguage() const { return nvsLanguage; }
 
     // Accesseurs pour config
     const std::string& getSelectedKeyboardLayout() const { return selectedKeyboardLayout; }
     const uint8_t getSelectedScreenBrightness() const { return selectedScreenBrightness; }
+    uint16_t getThemePrimaryColor() const { return themePrimaryColor; }
+    const std::string& getSelectedLanguage() const { return selectedLanguage; }
     const std::string& getDefaultVaultPath() const { return defaultVaultPath; }
 
     // Mutateurs pour la configuration NVS
@@ -123,6 +131,8 @@ public:
     // Mutateurs config
     void setSelectedKeyboardLayout(const std::string& key) { selectedKeyboardLayout = key; }
     void setSelectedScreenBrightness(uint8_t br) { selectedScreenBrightness = br; }
+    void setThemePrimaryColor(uint16_t color) { themePrimaryColor = color; }
+    void setSelectedLanguage(const std::string& lang) { selectedLanguage = lang; }
     void setDefaultVaultPath(const std::string& p) { defaultVaultPath = p; }
 
     // Accesseurs pour les informations du dernier coffre chargé

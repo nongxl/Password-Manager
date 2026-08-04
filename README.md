@@ -1,30 +1,42 @@
-# Password Manager for ESP32
+# Password Manager for ESP32 (M5Cardputer)
 
-**Password Manager** designed for the ESP32. It provides **secure password storage, encryption, and USB emulation for typing passwords automatically**.
+This repository is a fork and an extended version of the amazing original project [geo-tp/Password-Manager](https://github.com/geo-tp/Password-Manager). We would like to express our deepest gratitude to the original author for creating such an incredible foundation for the ESP32 platform!
+
+**This project addresses a major pain point of existing hardware password managers: the lack of batch import support.** Entering hundreds of passwords manually on a tiny keyboard is painful. This project solves that by allowing seamless bulk CSV imports directly from the SD card.
+
+Furthermore, we've introduced several key optimizations:
+- **Dynamic Search**: Instantly filter through hundreds of passwords.
+- **Full Chinese Support (中文支持)**: Perfect rendering of UTF-8 Chinese characters and full UI translation localization.
+- **Field Optimizations**: Streamlined fields and reduced memory footprints to support massive vaults (up to 500+ entries) without crashing.
+- **UI Refinements**: Adjusted scrolling, overlapping UI fixes, and more intuitive settings menus.
 
 ![](/image.jpg)
 
 ## Features
 
+- **Batch CSV Import**: Import logins directly from SD card CSV file (`Title,Username,Email,Password,Website,Note`).
 - **AES-128 Encryption**: All stored passwords are encrypted for security.
 - **Storage on SD Card**: Encrypted password storage on an SD card for persistent data.
-- **Random Password Generation**: Generate secure passwords.
-- **HID Keyboard Mode**: ESP32 can act as a USB keyboard to automatically type credentials.
-- **User Authentication**: Requires a master password to unlock stored credentials.
-- **Auto-Lock Vault**: The vault will be automatically locked after a selected amount of time.
+- **Chinese UI & Font Support**: Supports full Chinese UI translation and UTF-8 Chinese rendering.
+- **Dynamic Multi-Field Search**: Press any character key in the entry list to open a search overlay filtering Title, Username, Email, Website, and Notes dynamically. 
+- **USB Keyboard Emulation**: Plug into a PC to type passwords out automatically.
+- **Update Settings on the Fly**: Modifying settings (Keyboard, Brightness, Theme Color, Language, Screen off, Vault lock) instantly applies.
 
-## Installation
+## How to Download / Clone (Proxy configuration)
 
-- <b>M5Burner</b> : Search into M5CARDPUTER section and burn it
-- <b>Github</b> : Build or take the firmware.bin from the [github release](https://github.com/geo-tp/Password-Manager/releases) and flash it
+Since you may need a proxy to clone this repository, you can set it up via terminal before cloning:
 
-## Usage
-- **Create a Vault**: Create a new encrypted vault to securely store your passwords. **Each vault is stored as an encrypted file on the SD card.**
+```bash
+set https_proxy=socks5h://127.0.0.1:10808
+git clone https://github.com/nongxl/Password-Manager.git
+```
 
-- **Manage Password Entries**: Add, update, delete password entries to the vault. **Up to 100 passwords per vault.**
+## Setup & Compilation
 
-- **Auto-Type**: Select a field and press `OK`, the ESP32 type it via USB HID.
+You can compile this firmware easily using PlatformIO.
 
-- **Update Settings**: Adjust app settings as keyboard layout, brightness and vault lock timings.
+```bash
+platformio run --target upload --upload-port <YOUR_COM_PORT>
+```
 
-**NOTE:** You can update a vault name by modifying the filename in the `/vaults/` folder, the file extension must remains `.vault`. **The master password used to create0 a vault can't be modified.**
+**NOTE:** You can update a vault name by modifying the filename in the `/vaults/` folder; the file extension must remain `.vault`. **The master password used to create a vault cannot be modified.**

@@ -33,8 +33,9 @@ int VerticalSelector::select(
 
         // Display the current options and selection
         if (lastIndex != currentIndex || lastQuerySize != searchQuery.size()) {
+            size_t visibleRows = visibleMention ? 3 : 4;
             display.topBar(searchQuery.empty() ? title : searchQuery, subMenu, searchBar);
-            display.verticalSelection(filteredOptions, currentIndex, 4, options2, shortcuts, visibleMention);
+            display.verticalSelection(filteredOptions, currentIndex, visibleRows, options2, shortcuts, visibleMention);
             lastIndex = currentIndex;
             lastQuerySize = searchQuery.size();
         }
@@ -116,5 +117,127 @@ int VerticalSelector::checkShortcut(const std::vector<std::string>& shortcuts, c
         }
     }
     return -1; // Aucun raccourci correspondant trouvé
+}
+
+int VerticalSelector::selectWithEntries(const std::string& title, const std::vector<Entry>& entries, bool subMenu, bool handleInactivity) {
+    int currentIndex = 0;
+    int lastIndex = -1;
+    int lastQuerySize = -1;
+    bool isSearching = !currentSearchQuery.empty();
+    char key = KEY_NONE;
+    std::string searchQuery = currentSearchQuery;
+
+    std::vector<size_t> filteredIndices;
+    filteredIndices.reserve(entries.size());
+    
+    if (isSearching) {
+        std::string lowerQ = toLowerCase(searchQuery);
+        for (size_t i = 0; i < entries.size(); ++i) {
+            const auto& e = entries[i];
+            if (lowerQ.empty() ||
+                toLowerCase(e.getServiceName()).find(lowerQ) != std::string::npos ||
+                toLowerCase(e.getUsername()).find(lowerQ) != std::string::npos ||
+                toLowerCase(e.getEmail()).find(lowerQ) != std::string::npos ||
+                toLowerCase(e.getWebsite()).find(lowerQ) != std::string::npos ||
+                toLowerCase(e.getNotes()).find(lowerQ) != std::string::npos) {
+                filteredIndices.push_back(i);
+            }
+        }
+    } else {
+        for (size_t i = 0; i < entries.size(); ++i) filteredIndices.push_back(i);
+    }
+
+    inactivityManager.reset();
+
+    while (true) {
+        if (handleInactivity) {
+            inactivityManager.update();
+            if (inactivityManager.getVaultIsLocked()) {
+                currentSearchQuery.clear();
+                return -1;
+            }
+        }
+
+        std::vector<std::string> currentDisplayOptions;
+        currentDisplayOptions.reserve(filteredIndices.size());
+        for (size_t idx : filteredIndices) {
+            currentDisplayOptions.push_back(entries[idx].getServiceName());
+        }
+
+        if (lastIndex != currentIndex || lastQuerySize != (int)searchQuery.size()) {
+            display.topBar(isSearching ? ("Find: " + searchQuery) : title, subMenu, isSearching);
+            display.verticalSelection(currentDisplayOptions, currentIndex, 4, {}, {}, false);
+            lastIndex = currentIndex;
+            lastQuerySize = searchQuery.size();
+        }
+
+        key = input.handler();
+
+        if (handleInactivity && key != KEY_NONE) {
+            inactivityManager.reset();
+        }
+
+        if (key == KEY_ARROW_UP) {
+            if (!filteredIndices.empty()) {
+                currentIndex = (currentIndex > 0) ? currentIndex - 1 : filteredIndices.size() - 1;
+            }
+        } else if (key == KEY_ARROW_DOWN) {
+            if (!filteredIndices.empty()) {
+                currentIndex = (currentIndex < filteredIndices.size() - 1) ? currentIndex + 1 : 0;
+            }
+        } else if (key == KEY_OK) {
+            if (!filteredIndices.empty() && currentIndex >= 0 && currentIndex < (int)filteredIndices.size()) {
+                currentSearchQuery = searchQuery;
+                return filteredIndices[currentIndex];
+            }
+            currentSearchQuery.clear();
+            return -1;
+        } else if (key == KEY_ESC_CUSTOM || key == KEY_ARROW_LEFT) {
+            if (isSearching) {
+                isSearching = false;
+                searchQuery.clear();
+                currentSearchQuery.clear();
+                filteredIndices.clear();
+                for (size_t i = 0; i < entries.size(); ++i) filteredIndices.push_back(i);
+                currentIndex = 0;
+                lastQuerySize = -1;
+            } else {
+                currentSearchQuery.clear();
+                return -1;
+            }
+        } else if (key == KEY_DEL) {
+            if (isSearching && !searchQuery.empty()) {
+                searchQuery.pop_back();
+                currentSearchQuery = searchQuery;
+                goto do_filter;
+            }
+        } else if (std::isprint((unsigned char)key) && key != ' ') {
+            if (!isSearching) {
+                isSearching = true;
+                searchQuery.clear();
+            }
+            searchQuery += key;
+            currentSearchQuery = searchQuery;
+            goto do_filter;
+        }
+
+        continue;
+
+    do_filter:
+        filteredIndices.clear();
+        std::string lowerQ = toLowerCase(searchQuery);
+        for (size_t i = 0; i < entries.size(); ++i) {
+            const auto& e = entries[i];
+            if (lowerQ.empty() ||
+                toLowerCase(e.getServiceName()).find(lowerQ) != std::string::npos ||
+                toLowerCase(e.getUsername()).find(lowerQ) != std::string::npos ||
+                toLowerCase(e.getEmail()).find(lowerQ) != std::string::npos ||
+                toLowerCase(e.getWebsite()).find(lowerQ) != std::string::npos ||
+                toLowerCase(e.getNotes()).find(lowerQ) != std::string::npos) {
+                filteredIndices.push_back(i);
+            }
+        }
+        currentIndex = 0;
+    }
 }
 

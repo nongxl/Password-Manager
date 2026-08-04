@@ -26,19 +26,27 @@ void SdService::close() {
 }
 
 bool SdService::isFile(const std::string& filePath) {
+    if (!sdCardMounted || filePath.empty() || !SD.exists(filePath.c_str())) {
+        return false;
+    }
     File f = SD.open(filePath.c_str());
-    if (f && !f.isDirectory()) {
+    if (f) {
+        bool isDir = f.isDirectory();
         f.close();
-        return true;
+        return !isDir;
     }
     return false;
 }
 
 bool SdService::isDirectory(const std::string& path) {
+    if (!sdCardMounted || path.empty() || !SD.exists(path.c_str())) {
+        return false;
+    }
     File f = SD.open(path.c_str());
-    if (f && f.isDirectory()) {
+    if (f) {
+        bool isDir = f.isDirectory();
         f.close();
-        return true;
+        return isDir;
     }
     return false;
 }
@@ -76,12 +84,15 @@ std::vector<std::string> SdService::listElements(const std::string& dirPath, siz
             i++;
         }
 
+        file.close();
+
         if (i > limit) {
             break;
         }
 
         file = dir.openNextFile();
     }
+    dir.close();
 
     std::sort(foldersList.begin(), foldersList.end());
     std::sort(filesList.begin(), filesList.end());
@@ -115,8 +126,10 @@ std::string SdService::readFile(const std::string& filePath) {
 
     File file = SD.open(filePath.c_str());
     if (file) {
-        while (file.available()) {
-            content += static_cast<char>(file.read());
+        size_t fileSize = file.size();
+        if (fileSize > 0) {
+            content.resize(fileSize);
+            file.readBytes(&content[0], fileSize);
         }
         file.close();
     }
@@ -128,7 +141,12 @@ bool SdService::writeFile(const std::string& filePath, const std::string& data) 
         return false;
     }
 
-    File file = SD.open(filePath.c_str(), FILE_WRITE);
+    std::string parentDir = getParentDirectory(filePath);
+    if (!parentDir.empty() && parentDir != "/") {
+        ensureDirectory(parentDir);
+    }
+
+    File file = SD.open(filePath.c_str(), FILE_WRITE, true);
     if (file) {
         file.write(reinterpret_cast<const uint8_t*>(data.c_str()), data.size());
         file.close();
@@ -142,7 +160,12 @@ bool SdService::writeBinaryFile(const std::string& filePath, const std::vector<u
         return false;
     }
 
-    File file = SD.open(filePath.c_str(), FILE_WRITE);
+    std::string parentDir = getParentDirectory(filePath);
+    if (!parentDir.empty() && parentDir != "/") {
+        ensureDirectory(parentDir);
+    }
+
+    File file = SD.open(filePath.c_str(), FILE_WRITE, true);
     if (file) {
         file.write(data.data(), data.size());
         file.close();
@@ -225,12 +248,30 @@ std::string SdService::getFileName(const std::string& path) {
 }
 
 bool SdService::ensureDirectory(const std::string& directory) {
-    if (!sdCardMounted) {
-        return false;
+    if (!sdCardMounted || directory.empty() || directory == "/") {
+        return sdCardMounted;
     }
 
-    if (!SD.exists(directory.c_str())) {
-        return SD.mkdir(directory.c_str()); // Create forlder
+    if (SD.exists(directory.c_str())) {
+        File f = SD.open(directory.c_str());
+        if (f) {
+            bool isDir = f.isDirectory();
+            f.close();
+            if (isDir) return true;
+        }
     }
-    return true; // Folder already exists
+
+    // Recursively build parent directories
+    std::string path = "";
+    size_t pos = 0;
+    while ((pos = directory.find('/', pos + 1)) != std::string::npos) {
+        path = directory.substr(0, pos);
+        if (!path.empty() && path != "/" && !SD.exists(path.c_str())) {
+            SD.mkdir(path.c_str());
+        }
+    }
+    if (!SD.exists(directory.c_str())) {
+        return SD.mkdir(directory.c_str());
+    }
+    return true;
 }

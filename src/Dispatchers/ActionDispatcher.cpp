@@ -8,7 +8,6 @@ ActionDispatcher::ActionDispatcher(DependencyProvider& provider)
 
 void ActionDispatcher::setup() {
     provider.getUtilityController().handleLoadNvs();
-    provider.getUtilityController().handleWelcome();
 }
 
 void ActionDispatcher::run() {
@@ -60,14 +59,21 @@ void ActionDispatcher::executeAction(ActionEnum action) {
         case ActionEnum::CreateVault:
             confirmation = provider.getVaultController().handleVaultCreation();
             if (confirmation) {
-                context = ContextEnum::VaultSelected;
+                context = ContextEnum::VaultLoaded;
+            }
+            break;
+
+        case ActionEnum::ImportCsv:
+            confirmation = provider.getVaultController().handleCsvImport();
+            if (confirmation) {
+                context = ContextEnum::VaultLoaded;
             }
             break;
 
         case ActionEnum::OpenVault:
             confirmation = provider.getVaultController().handleVaultLoading();
             if (confirmation) {
-                context = ContextEnum::VaultSelected;
+                context = ContextEnum::VaultLoaded;
             }
             break;
 
