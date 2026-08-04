@@ -252,7 +252,15 @@ void CardputerView::verticalSelectionSimple(
         Canvas.setTextSize(TEXT_LARGE);
         Canvas.setTextColor(TEXT_COLOR);
 
-        Canvas.printf(truncateString(options[index], 20).c_str());
+        int maxWidth = Canvas.width() - 30; // some padding for the scrollbar
+        if (isSelected) {
+            int scrollOffset = millis() / 250;
+            std::string scrolled = scrollStringToWidth(options[index], maxWidth, scrollOffset);
+            Canvas.printf(scrolled.c_str());
+        } else {
+            std::string truncated = truncateStringToWidth(options[index], maxWidth);
+            Canvas.printf(truncated.c_str());
+        }
     }
 
     // Scrollbar rendering
@@ -800,6 +808,67 @@ std::string CardputerView::truncateString(const std::string& input, size_t maxLe
         }
     }
     return input;
+}
+
+std::vector<std::string> CardputerView::splitUtf8(const std::string& input) {
+    std::vector<std::string> chars;
+    size_t byteIdx = 0;
+    while (byteIdx < input.size()) {
+        unsigned char c = (unsigned char)input[byteIdx];
+        size_t len = 1;
+        if (c < 0x80) len = 1;
+        else if ((c & 0xE0) == 0xC0) len = 2;
+        else if ((c & 0xF0) == 0xE0) len = 3;
+        else if ((c & 0xF8) == 0xF0) len = 4;
+        else len = 1;
+        
+        if (byteIdx + len <= input.size()) {
+            chars.push_back(input.substr(byteIdx, len));
+        } else {
+            chars.push_back(input.substr(byteIdx));
+        }
+        byteIdx += len;
+    }
+    return chars;
+}
+
+std::string CardputerView::truncateStringToWidth(const std::string& input, int maxWidth) {
+    std::vector<std::string> chars = splitUtf8(input);
+    std::string current = "";
+    for (const auto& ch : chars) {
+        if (Canvas.textWidth((current + ch + "..").c_str()) > maxWidth) {
+            return current + "..";
+        }
+        current += ch;
+    }
+    return input;
+}
+
+std::string CardputerView::scrollStringToWidth(const std::string& input, int maxWidth, int scrollOffset) {
+    std::vector<std::string> chars = splitUtf8(input);
+    if (Canvas.textWidth(input.c_str()) <= maxWidth) {
+        return input;
+    }
+    
+    int numChars = chars.size();
+    int totalTicks = numChars + 8;
+    int tick = scrollOffset % totalTicks;
+    int shift = 0;
+    if (tick > 4) {
+        shift = tick - 4;
+        if (shift > numChars - 4) {
+            shift = numChars - 4;
+        }
+    }
+    
+    std::string result = "";
+    for (int i = shift; i < numChars; ++i) {
+        if (Canvas.textWidth((result + chars[i]).c_str()) > maxWidth) {
+            break;
+        }
+        result += chars[i];
+    }
+    return result;
 }
 
 void CardputerView::adjustTextSizeToFit(const std::string& text, uint16_t maxWidth, float textSize) {

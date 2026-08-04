@@ -71,6 +71,9 @@ private:
     void clearTopBar();
     int getCenterOffset(const std::string& text, int screenWidth=240);
     std::string truncateString(const std::string& input, size_t maxLength);
+    std::vector<std::string> splitUtf8(const std::string& input);
+    std::string truncateStringToWidth(const std::string& input, int maxWidth);
+    std::string scrollStringToWidth(const std::string& input, int maxWidth, int scrollOffset);
     void adjustTextSizeToFit(const std::string& text, uint16_t maxWidth, float textSize);
     void horizontalSelectionWithIcons(
         const std::vector<std::string>& options,

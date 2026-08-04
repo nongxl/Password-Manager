@@ -31,8 +31,21 @@ int VerticalSelector::select(
             if (inactivityManager.getVaultIsLocked()) {return -1;}
         }
 
+        static unsigned long lastScrollTime = 0;
+        bool timeToScroll = false;
+        bool isLong = false;
+        if (currentIndex >= 0 && currentIndex < (int)filteredOptions.size()) {
+            if (filteredOptions[currentIndex].size() > 14) {
+                isLong = true;
+            }
+        }
+        if (isLong && (millis() - lastScrollTime > 250)) {
+            timeToScroll = true;
+            lastScrollTime = millis();
+        }
+
         // Display the current options and selection
-        if (lastIndex != currentIndex || lastQuerySize != searchQuery.size()) {
+        if (lastIndex != currentIndex || lastQuerySize != (int)searchQuery.size() || timeToScroll) {
             size_t visibleRows = visibleMention ? 3 : 4;
             display.topBar(searchQuery.empty() ? title : searchQuery, subMenu, searchBar);
             display.verticalSelection(filteredOptions, currentIndex, visibleRows, options2, shortcuts, visibleMention);
@@ -164,7 +177,20 @@ int VerticalSelector::selectWithEntries(const std::string& title, const std::vec
             currentDisplayOptions.push_back(entries[idx].getServiceName());
         }
 
-        if (lastIndex != currentIndex || lastQuerySize != (int)searchQuery.size()) {
+        static unsigned long lastScrollTime = 0;
+        bool timeToScroll = false;
+        bool isLong = false;
+        if (currentIndex >= 0 && currentIndex < (int)currentDisplayOptions.size()) {
+            if (currentDisplayOptions[currentIndex].size() > 14) {
+                isLong = true;
+            }
+        }
+        if (isLong && (millis() - lastScrollTime > 250)) {
+            timeToScroll = true;
+            lastScrollTime = millis();
+        }
+
+        if (lastIndex != currentIndex || lastQuerySize != (int)searchQuery.size() || timeToScroll) {
             display.topBar(isSearching ? ("Find: " + searchQuery) : title, subMenu, isSearching);
             display.verticalSelection(currentDisplayOptions, currentIndex, 4, {}, {}, false);
             lastIndex = currentIndex;
