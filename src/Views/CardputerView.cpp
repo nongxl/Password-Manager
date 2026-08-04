@@ -81,8 +81,8 @@ void CardputerView::topBar(const std::string& title, bool submenu, bool searchBa
     if (searchBar) {
         Canvas.setTextColor(TEXT_COLOR);
 
-        // Empty search query
-        const std::string searchQuery = title.empty() ? I18n::tr("Type to search") : title.substr(0, limiter);
+        int maxWidth = Canvas.width() - 40; // reserve space for search icon
+        std::string searchQuery = title.empty() ? I18n::tr("Type to search") : truncateStringToWidth(title, maxWidth);
         drawSearchIcon(Canvas.width() - 20, marginY-2, 10, PRIMARY_COLOR);
         offsetX = getCenterOffset(searchQuery, Canvas.width());
         Canvas.setCursor(offsetX, marginY);
@@ -90,8 +90,12 @@ void CardputerView::topBar(const std::string& title, bool submenu, bool searchBa
     } else {
         Canvas.setTextColor(TEXT_COLOR);
         Canvas.setTextSize(TEXT_WIDE);
-        auto truncatedTitle = truncateString(title, 22);
+        int maxWidth = submenu ? 190 : 220;
+        std::string truncatedTitle = truncateStringToWidth(title, maxWidth);
         offsetX = getCenterOffset(truncatedTitle, Canvas.width());
+        if (submenu && offsetX < 25) {
+            offsetX = 25; // Don't overlap with '<'
+        }
         Canvas.setCursor(offsetX, marginY);
         Canvas.printf(truncatedTitle.c_str());
     }
