@@ -300,7 +300,7 @@ void CardputerView::verticalSelectionWithLabelsAndShortcuts(
 
         // Option principale
         auto truncatedOption = truncateString(options[index], 16);
-        truncatedOption = (optionLabels[index] == "Pass" || optionLabels[index] == "Password") ? std::string(truncatedOption.size(), '*') : truncatedOption;
+        truncatedOption = (optionLabels[index] == "Pass" || optionLabels[index] == "Password" || optionLabels[index] == I18n::tr("Pass") || optionLabels[index] == I18n::tr("Password")) ? std::string(truncatedOption.size(), '*') : truncatedOption;
         
         if (isSelected && shortcuts.empty()) {
             Canvas.setCursor(labelWidth + 24, y + 12);
