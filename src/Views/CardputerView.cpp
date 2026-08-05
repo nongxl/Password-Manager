@@ -135,14 +135,16 @@ void CardputerView::topBar(const std::string& title, bool submenu, bool searchBa
         
         // 绘制电量数字
         Canvas.setTextColor(color);
-        Canvas.setTextSize(1.0); // 整数缩放，避免点阵丢失残缺
+        Canvas.setFont(&fonts::Font0); // 切换为LovyanGFX原生的ASCII 8px字体
+        Canvas.setTextSize(1.0); 
         char valStr[8];
         snprintf(valStr, sizeof(valStr), "%d", level);
         int tw = Canvas.textWidth(valStr);
         int tx = bx + (batteryWidth - tw) / 2;
-        int ty = by + 5; // 微调垂直定位，使数字在 11 像素高的边框内显得饱满且不残缺
+        int ty = by + 2; // 8px高字体在11px高外框中居中定位
         Canvas.setCursor(tx, ty);
         Canvas.printf(valStr);
+        Canvas.setFont(&fonts::efontCN_12); // 恢复中文字体
     }
 }
 
@@ -1084,40 +1086,85 @@ void CardputerView::drawUsbKeyboardScreen(const std::string& typedText, char las
     // 2. Clear client area (from Y=30 to Y=135)
     Canvas.fillRect(0, 30, Canvas.width(), Canvas.height() - 30, BACKGROUND_COLOR);
 
-    // 3. Typed text preview (Upper area, shifted to X=28, Y=42 and Y=55)
+    // 3. Typed text preview (Upper area, shifted to X=12, Y=42 and Y=55/70)
     Canvas.setTextSize(TEXT_SMALL);
     Canvas.setTextColor(0x7BEF); // Gray
-    Canvas.drawString(I18n::tr("Typed & Sent:").c_str(), 28, 42);
+    Canvas.drawString(I18n::tr("Typed & Sent:").c_str(), 12, 42);
 
     Canvas.setTextSize(TEXT_MEDIUM);
     Canvas.setTextColor(TEXT_COLOR); // White
     
-    std::string dispText = typedText;
-    if (dispText.length() > 24) {
-        size_t start = dispText.length() - 24;
-        while (start < dispText.length() && ((dispText[start] & 0xC0) == 0x80)) {
-            start++;
-        }
-        dispText = "..." + dispText.substr(start);
-    }
-    Canvas.drawString(dispText.c_str(), 28, 55);
+    // Perform UTF-8 pixel-width aware text wrapping for up to 2 lines
+    std::string line1 = "";
+    std::string line2 = "";
+    int curWidth = 0;
+    size_t idx = 0;
+    size_t len = typedText.length();
+    int maxWidth = 216; // 240 - 12 (left) - 12 (right)
 
-    // 4. IME status & composition (Lower area, shifted to X=28, Y=92 and Y=112)
+    // First line
+    while (idx < len && curWidth < maxWidth) {
+        unsigned char c = typedText[idx];
+        int charLen = 1;
+        int charWidth = 6;
+        if ((c & 0x80) != 0) {
+            if ((c & 0xE0) == 0xC0) charLen = 2;
+            else if ((c & 0xF0) == 0xE0) { charLen = 3; charWidth = 12; }
+            else if ((c & 0xF8) == 0xF0) charLen = 4;
+        }
+        if (idx + charLen > len) break;
+        if (curWidth + charWidth > maxWidth) break;
+        
+        line1 += typedText.substr(idx, charLen);
+        curWidth += charWidth;
+        idx += charLen;
+    }
+
+    // Second line
+    curWidth = 0;
+    while (idx < len && curWidth < maxWidth) {
+        unsigned char c = typedText[idx];
+        int charLen = 1;
+        int charWidth = 6;
+        if ((c & 0x80) != 0) {
+            if ((c & 0xE0) == 0xC0) charLen = 2;
+            else if ((c & 0xF0) == 0xE0) { charLen = 3; charWidth = 12; }
+            else if ((c & 0xF8) == 0xF0) charLen = 4;
+        }
+        if (idx + charLen > len) break;
+        
+        // If it exceeds line width and there are more characters, append ellipsis and stop
+        if (curWidth + charWidth > (maxWidth - 12) && idx + charLen < len) {
+            line2 += "...";
+            break;
+        }
+        
+        line2 += typedText.substr(idx, charLen);
+        curWidth += charWidth;
+        idx += charLen;
+    }
+
+    Canvas.drawString(line1.c_str(), 12, 55);
+    if (!line2.empty()) {
+        Canvas.drawString(line2.c_str(), 12, 70);
+    }
+
+    // 4. IME status & composition (Lower area, shifted to X=12, Y=92 and Y=112)
     IME& ime = IME::getInstance();
     int curY = 92;
     Canvas.setTextSize(TEXT_MEDIUM);
     if (ime.active()) {
         Canvas.setTextColor(PRIMARY_COLOR); 
-        Canvas.drawString("[拼]", 28, curY);
+        Canvas.drawString("[拼]", 12, curY);
 
         if (ime.composing()) {
             Canvas.setTextColor(PRIMARY_COLOR);
-            Canvas.drawString(("> " + std::string(ime.composition().c_str())).c_str(), 58, curY);
+            Canvas.drawString(("> " + std::string(ime.composition().c_str())).c_str(), 42, curY);
             
             // Draw candidates list (compact inline, dual-color, precise gap) (Y = 112)
             Canvas.setTextSize(TEXT_SMALL);
             auto &cands = ime.candidates();
-            int startX = 28;
+            int startX = 12;
             for (size_t i = 0; i < cands.size(); i++) {
                 // Draw digit (Gray)
                 Canvas.setTextColor(0x7BEF);
@@ -1127,12 +1174,12 @@ void CardputerView::drawUsbKeyboardScreen(const std::string& typedText, char las
                 Canvas.setTextColor(TEXT_COLOR);
                 Canvas.drawString(cands[i].c_str(), startX + 10, curY + 20);
                 
-                startX += 22; // 22px step for perfect horizontal layout at 28px left margin
+                startX += 22; // 22px step for perfect horizontal layout at 12px left margin
             }
         }
     } else {
         Canvas.setTextColor(0x7BEF); 
-        Canvas.drawString("[EN]", 28, curY);
+        Canvas.drawString("[EN]", 12, curY);
     }
 
     Canvas.setTextDatum(oldDatum);
