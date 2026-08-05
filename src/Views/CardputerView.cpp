@@ -504,7 +504,7 @@ void CardputerView::stringPrompt(std::string label, std::string value, bool back
             
             // Draw candidate character (White)
             Canvas.setTextColor(TEXT_COLOR);
-            Canvas.drawString(cands[i].c_str(), startX + 10, 107);
+            Canvas.drawString(cands[i].c_str(), startX + 6, 107);
             
             startX += 21; // 21px step
         }
@@ -1172,7 +1172,7 @@ void CardputerView::drawUsbKeyboardScreen(const std::string& typedText, char las
                 
                 // Draw candidate character (White)
                 Canvas.setTextColor(TEXT_COLOR);
-                Canvas.drawString(cands[i].c_str(), startX + 10, curY + 20);
+                Canvas.drawString(cands[i].c_str(), startX + 6, curY + 20);
                 
                 startX += 22; // 22px step for perfect horizontal layout at 12px left margin
             }
