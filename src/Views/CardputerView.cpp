@@ -488,13 +488,18 @@ void CardputerView::stringPrompt(std::string label, std::string value, bool back
         Canvas.setTextColor(PRIMARY_COLOR);
         Canvas.drawString(("> " + std::string(ime.composition().c_str())).c_str(), 15, 93);
 
-        // Draw candidates (compact inline, unified string to prevent overlap)
+        // Draw candidates (compact inline, dual-color, precise gap)
         auto &cands = ime.candidates();
-        int startX = 40;
+        int startX = 42;
         for (size_t i = 0; i < cands.size(); i++) {
-            std::string item = std::to_string(i + 1) + cands[i].c_str();
+            // Draw digit (Gray)
+            Canvas.setTextColor(0x7BEF);
+            Canvas.drawString(std::to_string(i + 1).c_str(), startX, 107);
+            
+            // Draw candidate character (White)
             Canvas.setTextColor(TEXT_COLOR);
-            Canvas.drawString(item.c_str(), startX, 107);
+            Canvas.drawString(cands[i].c_str(), startX + 8, 107);
+            
             startX += 21; // 21px step
         }
     } else {
@@ -1071,38 +1076,10 @@ void CardputerView::drawUsbKeyboardScreen(const std::string& typedText, char las
     // 2. Clear client area (from Y=30 to Y=135)
     Canvas.fillRect(0, 30, Canvas.width(), Canvas.height() - 30, BACKGROUND_COLOR);
 
-    // 3. IME status & composition (Y = 42)
-    IME& ime = IME::getInstance();
-    int curY = 42;
-    Canvas.setTextSize(TEXT_MEDIUM);
-    if (ime.active()) {
-        Canvas.setTextColor(PRIMARY_COLOR); 
-        Canvas.drawString("[拼]", 40, curY);
-
-        if (ime.composing()) {
-            Canvas.setTextColor(PRIMARY_COLOR);
-            Canvas.drawString(("> " + std::string(ime.composition().c_str())).c_str(), 70, curY);
-            
-            // Draw candidates list (compact inline, unified string) (Y = 62)
-            Canvas.setTextSize(TEXT_SMALL);
-            auto &cands = ime.candidates();
-            int startX = 40;
-            for (size_t i = 0; i < cands.size(); i++) {
-                std::string item = std::to_string(i + 1) + cands[i].c_str();
-                Canvas.setTextColor(TEXT_COLOR);
-                Canvas.drawString(item.c_str(), startX, curY + 20);
-                startX += 21; // 21px step
-            }
-        }
-    } else {
-        Canvas.setTextColor(0x7BEF); 
-        Canvas.drawString("[EN]", 40, curY);
-    }
-
-    // 4. Typed text preview (Fixed Y positions at bottom to prevent overlaps, shifted to X=40)
+    // 3. Typed text preview (Upper area, shifted to X=48, Y=42 and Y=55)
     Canvas.setTextSize(TEXT_SMALL);
     Canvas.setTextColor(0x7BEF); // Gray
-    Canvas.drawString(I18n::tr("Typed & Sent:").c_str(), 40, 96);
+    Canvas.drawString(I18n::tr("Typed & Sent:").c_str(), 48, 42);
 
     Canvas.setTextSize(TEXT_MEDIUM);
     Canvas.setTextColor(TEXT_COLOR); // White
@@ -1115,7 +1092,40 @@ void CardputerView::drawUsbKeyboardScreen(const std::string& typedText, char las
         }
         dispText = "..." + dispText.substr(start);
     }
-    Canvas.drawString(dispText.c_str(), 40, 112);
+    Canvas.drawString(dispText.c_str(), 48, 55);
+
+    // 4. IME status & composition (Lower area, shifted to X=48, Y=92 and Y=112)
+    IME& ime = IME::getInstance();
+    int curY = 92;
+    Canvas.setTextSize(TEXT_MEDIUM);
+    if (ime.active()) {
+        Canvas.setTextColor(PRIMARY_COLOR); 
+        Canvas.drawString("[拼]", 48, curY);
+
+        if (ime.composing()) {
+            Canvas.setTextColor(PRIMARY_COLOR);
+            Canvas.drawString(("> " + std::string(ime.composition().c_str())).c_str(), 78, curY);
+            
+            // Draw candidates list (compact inline, dual-color, precise gap) (Y = 112)
+            Canvas.setTextSize(TEXT_SMALL);
+            auto &cands = ime.candidates();
+            int startX = 48;
+            for (size_t i = 0; i < cands.size(); i++) {
+                // Draw digit (Gray)
+                Canvas.setTextColor(0x7BEF);
+                Canvas.drawString(std::to_string(i + 1).c_str(), startX, curY + 20);
+                
+                // Draw candidate character (White)
+                Canvas.setTextColor(TEXT_COLOR);
+                Canvas.drawString(cands[i].c_str(), startX + 8, curY + 20);
+                
+                startX += 21; // 21px step
+            }
+        }
+    } else {
+        Canvas.setTextColor(0x7BEF); 
+        Canvas.drawString("[EN]", 48, curY);
+    }
 
     pushCanvas();
 }
