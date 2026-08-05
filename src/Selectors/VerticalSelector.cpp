@@ -39,6 +39,9 @@ int VerticalSelector::select(
     std::vector<std::string> filteredOptions = options;
     inactivityManager.reset();
 
+    std::string lastCompStr = "";
+    bool lastImeActive = false;
+
     while (true) {
         // Inactivity
         if (handleInactivity) {
@@ -59,13 +62,18 @@ int VerticalSelector::select(
             lastScrollTime = millis();
         }
 
+        // Detect IME status or composition change to trigger refresh
+        bool imeChanged = (ime.active() != lastImeActive) || (std::string(ime.composition().c_str()) != lastCompStr);
+
         // Display the current options and selection
-        if (lastIndex != currentIndex || lastQuerySize != (int)searchQuery.size() || timeToScroll) {
+        if (lastIndex != currentIndex || lastQuerySize != (int)searchQuery.size() || timeToScroll || imeChanged) {
             size_t visibleRows = visibleMention ? 3 : 4;
             display.topBar(searchQuery.empty() ? title : searchQuery, subMenu, searchBar);
             display.verticalSelection(filteredOptions, currentIndex, visibleRows, options2, shortcuts, visibleMention);
             lastIndex = currentIndex;
             lastQuerySize = searchQuery.size();
+            lastCompStr = ime.composition().c_str();
+            lastImeActive = ime.active();
         }
 
         // Capture user input
@@ -212,6 +220,9 @@ int VerticalSelector::selectWithEntries(const std::string& title, const std::vec
 
     inactivityManager.reset();
 
+    std::string lastCompStr = "";
+    bool lastImeActive = false;
+
     while (true) {
         if (handleInactivity) {
             inactivityManager.update();
@@ -240,11 +251,16 @@ int VerticalSelector::selectWithEntries(const std::string& title, const std::vec
             lastScrollTime = millis();
         }
 
-        if (lastIndex != currentIndex || lastQuerySize != (int)searchQuery.size() || timeToScroll) {
+        // Detect IME status or composition change to trigger refresh
+        bool imeChanged = (ime.active() != lastImeActive) || (std::string(ime.composition().c_str()) != lastCompStr);
+
+        if (lastIndex != currentIndex || lastQuerySize != (int)searchQuery.size() || timeToScroll || imeChanged) {
             display.topBar(isSearching ? ("Find: " + searchQuery) : title, subMenu, isSearching);
             display.verticalSelection(currentDisplayOptions, currentIndex, 4, {}, {}, false);
             lastIndex = currentIndex;
             lastQuerySize = searchQuery.size();
+            lastCompStr = ime.composition().c_str();
+            lastImeActive = ime.active();
         }
 
         key = input.handler();
