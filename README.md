@@ -4,7 +4,7 @@
 
 This repository is a fork and an extended version of the amazing original project [geo-tp/Password-Manager](https://github.com/geo-tp/Password-Manager). We would like to express our deepest gratitude to the original author for creating such an incredible foundation for the ESP32 platform!
 
-**Additionally, this project deeply integrates the Chinese Pinyin IME developed by [nongxl](https://github.com/nongxl) in [Cardputer-IME](https://github.com/nongxl/Cardputer-IME). We pay our utmost respect to him for his outstanding contributions to the localization of the Cardputer ecosystem!**
+**Additionally, this project deeply integrates the Chinese input method (IME) from the [micro-journal-wubi-v4-esp32](https://github.com/scateu/micro-journal-wubi-v4-esp32) project developed by [scateu](https://github.com/scateu). We pay our utmost respect and gratitude to him for providing such an efficient local IME implementation on the ESP32 platform!**
 
 **This project addresses a major pain point of existing hardware password managers: the lack of batch import support.** Entering hundreds of passwords manually on a tiny keyboard is painful. This project solves that by allowing seamless bulk CSV imports directly from the SD card.
 

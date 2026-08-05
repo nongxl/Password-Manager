@@ -4,7 +4,7 @@
 
 本仓库是 [geo-tp/Password-Manager](https://github.com/geo-tp/Password-Manager) 优秀开源项目的衍生扩展版本。在此向原作者表示最诚挚的感谢，感谢他为 ESP32 平台打下了如此出色的基础！
 
-**同时，本项目深度集成了由 [nongxl](https://github.com/nongxl) 开发的 [Cardputer-IME](https://github.com/nongxl/Cardputer-IME) 中文拼音输入法。在此特别向其表示诚挚的敬意，感谢他为 Cardputer 生态中文化进程做出的杰出贡献！**
+**同时，本项目深度集成了由 [scateu](https://github.com/scateu) 开发的 [micro-journal-wubi-v4-esp32](https://github.com/scateu/micro-journal-wubi-v4-esp32) 项目中的中文输入法（IME）。在此特别向其表示最诚挚的敬意与感谢，感谢该优秀项目为 ESP32 平台提供的高效本地输入法实现！**
 
 **本项目重点解决了现有硬件密码管理器的一大痛点：不支持批量导入。** 在微型键盘上手动输入成百上千个密码是一件极其痛苦的事情。本项目通过支持直接从 SD 卡无缝批量导入 CSV 文件，完美解决了这个问题。
 
