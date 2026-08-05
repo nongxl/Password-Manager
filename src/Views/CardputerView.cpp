@@ -147,19 +147,21 @@ void CardputerView::topBar(const std::string& title, bool submenu, bool searchBa
         Canvas.setFont(&fonts::efontCN_12); // 恢复中文字体
     }
 
-    // Draw IME status indicator (e.g., [拼] or [EN]) in topBar for lists and search screens
-    IME& ime = IME::getInstance();
-    int indicatorX = showBattery ? (Canvas.width() - 65) : (Canvas.width() - 32);
-    int indicatorY = marginY;
-    Canvas.setTextSize(TEXT_MEDIUM);
-    if (ime.active()) {
-        Canvas.setTextColor(PRIMARY_COLOR);
-        const char* indicator = (ime.scheme() == IME::WUBI) ? "[五]" : 
-                               (ime.scheme() == IME::PINYIN) ? "[拼]" : "[双]";
-        Canvas.drawString(indicator, indicatorX, indicatorY);
-    } else {
-        Canvas.setTextColor(0x7BEF); // Gray color
-        Canvas.drawString("[EN]", indicatorX, indicatorY);
+    // Draw IME status indicator (e.g., [拼] or [EN]) in topBar strictly when searchBar is active
+    if (searchBar) {
+        IME& ime = IME::getInstance();
+        int indicatorX = showBattery ? (Canvas.width() - 65) : (Canvas.width() - 32);
+        int indicatorY = marginY;
+        Canvas.setTextSize(TEXT_MEDIUM);
+        if (ime.active()) {
+            Canvas.setTextColor(PRIMARY_COLOR);
+            const char* indicator = (ime.scheme() == IME::WUBI) ? "[五]" : 
+                                   (ime.scheme() == IME::PINYIN) ? "[拼]" : "[双]";
+            Canvas.drawString(indicator, indicatorX, indicatorY);
+        } else {
+            Canvas.setTextColor(0x7BEF); // Gray color
+            Canvas.drawString("[EN]", indicatorX, indicatorY);
+        }
     }
 }
 

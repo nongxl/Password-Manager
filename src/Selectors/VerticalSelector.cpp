@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <cctype>
 #include "Services/IME/IME.h"
+#include <M5Cardputer.h>
 
 static void popBackUtf8(std::string& str) {
     if (str.empty()) return;
@@ -92,6 +93,13 @@ int VerticalSelector::select(
                     searchQuery += committed.c_str();
                     filteredOptions = filterOptions(options, searchQuery);
                     currentIndex = 0;
+                    
+                    // Wait for key release to prevent physical debounce leakage
+                    M5Cardputer.update();
+                    while (M5Cardputer.Keyboard.isPressed()) {
+                        M5Cardputer.update();
+                        delay(5);
+                    }
                 }
                 lastIndex = -1; // force refresh
                 continue;
@@ -277,6 +285,14 @@ int VerticalSelector::selectWithEntries(const std::string& title, const std::vec
                     }
                     searchQuery += committed.c_str();
                     currentSearchQuery = searchQuery;
+
+                    // Wait for key release to prevent physical debounce leakage
+                    M5Cardputer.update();
+                    while (M5Cardputer.Keyboard.isPressed()) {
+                        M5Cardputer.update();
+                        delay(5);
+                    }
+
                     goto do_filter;
                 }
                 lastIndex = -1; // force refresh
