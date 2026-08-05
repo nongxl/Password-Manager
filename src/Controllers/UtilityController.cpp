@@ -307,8 +307,8 @@ void UtilityController::handleUsbKeyboard() {
 
         lastKey = key;
 
-        // Press keyboard physical ESC key (ASCII 27) to exit USB keyboard mode
-        if (key == 27) {
+        // Press keyboard physical ESC key (ASCII 27) or side BtnA (GO button) to exit
+        if (key == 27 || key == KEY_ESC_CUSTOM) {
             break;
         }
 
