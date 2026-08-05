@@ -1,6 +1,17 @@
 #include "VerticalSelector.h"
 #include <algorithm>
 #include <cctype>
+#include "Services/IME/IME.h"
+
+static void popBackUtf8(std::string& str) {
+    if (str.empty()) return;
+    while (!str.empty() && ((str.back() & 0xC0) == 0x80)) {
+        str.pop_back();
+    }
+    if (!str.empty()) {
+        str.pop_back();
+    }
+}
 
 VerticalSelector::VerticalSelector(IView& display, IInput& input, InactivityManager& inactivityManager)
     : display(display), input(input), inactivityManager(inactivityManager) {}
@@ -16,6 +27,10 @@ int VerticalSelector::select(
         bool visibleMention,
         bool handleInactivity) 
 {
+    IME& ime = IME::getInstance();
+    ime.begin();
+    ime.setActive(false);
+
     int currentIndex = 0;
     int lastIndex = -1;
     int lastQuerySize = 0;
@@ -60,11 +75,51 @@ int VerticalSelector::select(
             inactivityManager.reset();
         }
 
+        // Toggle input method (Ctrl key press)
+        if (key == KEY_IME_TOGGLE) {
+            ime.toggle();
+            lastIndex = -1; // force display redraw to show status Indicator
+            continue;
+        }
+
         // Verify shortcuts
         if (!shortcuts.empty()) {
             int shortcutIndex = checkShortcut(shortcuts, key);
             if (shortcutIndex != -1) {
                 return shortcutIndex;
+            }
+        }
+
+        // Handle Backspace for text search
+        if (key == KEY_DEL) {
+            if (searchBar) {
+                if (ime.active() && ime.composing()) {
+                    String committed;
+                    ime.handleKey(key, committed); // delete拼音
+                } else {
+                    if (!searchQuery.empty()) {
+                        popBackUtf8(searchQuery);
+                        filteredOptions = filterOptions(options, searchQuery);
+                        currentIndex = 0;
+                    } else {
+                        filteredOptions = options;
+                    }
+                }
+            }
+            continue;
+        }
+
+        // Handle Chinese input keys
+        if (searchBar && ime.active()) {
+            String committed = "";
+            bool used = ime.handleKey(key, committed);
+            if (used) {
+                if (committed.length() > 0) {
+                    searchQuery += committed.c_str();
+                    filteredOptions = filterOptions(options, searchQuery);
+                    currentIndex = 0;
+                }
+                continue;
             }
         }
 
@@ -85,22 +140,13 @@ int VerticalSelector::select(
             case KEY_ESC_CUSTOM:
             case KEY_ARROW_LEFT: // Back
                 return -1;
-            case KEY_DEL: // Backspace for text search
-                if (searchBar && !searchQuery.empty()) {
-                    searchQuery.pop_back();
-                    filteredOptions = filterOptions(options, searchQuery);
-                    currentIndex = 0;
-                } else {
-                    filteredOptions = options;
-                }
-                break;
             default:
-                if (searchBar && std::isalnum(key)) {
+                // Normal English typing input
+                if (searchBar && std::isprint((unsigned char)key) && key != ' ') {
                     searchQuery += key;
                     filteredOptions = filterOptions(options, searchQuery);
                     currentIndex = 0;
                 }
-                
                 break;
         }
     }
@@ -133,6 +179,10 @@ int VerticalSelector::checkShortcut(const std::vector<std::string>& shortcuts, c
 }
 
 int VerticalSelector::selectWithEntries(const std::string& title, const std::vector<Entry>& entries, bool subMenu, bool handleInactivity) {
+    IME& ime = IME::getInstance();
+    ime.begin();
+    ime.setActive(false);
+
     int currentIndex = 0;
     int lastIndex = -1;
     int lastQuerySize = -1;
@@ -203,6 +253,13 @@ int VerticalSelector::selectWithEntries(const std::string& title, const std::vec
             inactivityManager.reset();
         }
 
+        // Toggle input method (Ctrl key press)
+        if (key == KEY_IME_TOGGLE) {
+            ime.toggle();
+            lastIndex = -1; // force display redraw to show status Indicator
+            continue;
+        }
+
         if (key == KEY_ARROW_UP) {
             if (!filteredIndices.empty()) {
                 currentIndex = (currentIndex > 0) ? currentIndex - 1 : filteredIndices.size() - 1;
@@ -232,10 +289,32 @@ int VerticalSelector::selectWithEntries(const std::string& title, const std::vec
                 return -1;
             }
         } else if (key == KEY_DEL) {
-            if (isSearching && !searchQuery.empty()) {
-                searchQuery.pop_back();
-                currentSearchQuery = searchQuery;
-                goto do_filter;
+            if (ime.active() && ime.composing()) {
+                String committed;
+                ime.handleKey(key, committed);
+                lastIndex = -1; // force display redraw to show updated composition after delete
+            } else {
+                if (isSearching && !searchQuery.empty()) {
+                    popBackUtf8(searchQuery);
+                    currentSearchQuery = searchQuery;
+                    goto do_filter;
+                }
+            }
+        } else if (ime.active()) {
+            String committed = "";
+            bool used = ime.handleKey(key, committed);
+            if (used) {
+                if (committed.length() > 0) {
+                    if (!isSearching) {
+                        isSearching = true;
+                        searchQuery.clear();
+                    }
+                    searchQuery += committed.c_str();
+                    currentSearchQuery = searchQuery;
+                    goto do_filter;
+                }
+                lastIndex = -1; // force display redraw to show composition
+                continue;
             }
         } else if (std::isprint((unsigned char)key) && key != ' ') {
             if (!isSearching) {

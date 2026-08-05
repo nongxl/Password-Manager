@@ -279,6 +279,38 @@ void CardputerView::verticalSelection(
     } else {
         verticalSelectionSimple(options, selectedIndex, visibleRows);
     }
+
+    // Draw Chinese IME overlay in list views if active and composing
+    IME& ime = IME::getInstance();
+    if (ime.active() && ime.composing()) {
+        // Clear bottom client area from Y=92
+        Canvas.fillRect(0, 92, Canvas.width(), Canvas.height() - 92, BACKGROUND_COLOR);
+
+        auto oldDatum = Canvas.getTextDatum();
+        Canvas.setTextDatum(top_left);
+
+        // Draw composition (e.g., > nihao) at Y = 93
+        Canvas.setTextSize(TEXT_SMALL);
+        Canvas.setTextColor(PRIMARY_COLOR);
+        Canvas.drawString(("> " + std::string(ime.composition().c_str())).c_str(), 12, 93);
+
+        // Draw candidates at Y = 112
+        auto &cands = ime.candidates();
+        int startX = 12;
+        for (size_t i = 0; i < cands.size(); i++) {
+            // Draw digit (Gray)
+            Canvas.setTextColor(0x7BEF);
+            Canvas.drawString(std::to_string(i + 1).c_str(), startX, 112);
+            
+            // Draw candidate character (White)
+            Canvas.setTextColor(TEXT_COLOR);
+            Canvas.drawString(cands[i].c_str(), startX + 6, 112);
+            
+            startX += 22; // 22px step
+        }
+        Canvas.setTextDatum(oldDatum);
+        pushCanvas(); // redraw layout with overlay
+    }
 }
 
 void CardputerView::verticalSelectionSimple(
