@@ -111,7 +111,7 @@ bool EntryController::handleEntryCreation() {
 }
 
 bool EntryController::handleEntryUpdate(Entry& entry, Field& field) {
-    auto value = stringPromptSelector.select(field.getLabel(), "Modify the value", field.getValue(), false, true);
+    auto value = stringPromptSelector.select(field.getLabel(), I18n::tr("Modify the value"), field.getValue(), false, true);
     if (value == field.getValue()) {
         return false;
     }

@@ -31,8 +31,8 @@ VaultController::VaultController(IView& display,
       modelTransformer(modelTransformer) {}
 
 ActionEnum VaultController::actionNoVault() {
-    std::vector<ActionEnum> availableActions = {ActionEnum::OpenVault, ActionEnum::CreateVault, ActionEnum::ImportCsv, ActionEnum::UpdateSettings};
-    auto actionIcons = {IconEnum::LoadVault, IconEnum::CreateVault, IconEnum::ImportCsv, IconEnum::Settings};
+    std::vector<ActionEnum> availableActions = {ActionEnum::OpenVault, ActionEnum::CreateVault, ActionEnum::ImportCsv, ActionEnum::UsbKeyboard, ActionEnum::UpdateSettings};
+    auto actionIcons = {IconEnum::LoadVault, IconEnum::CreateVault, IconEnum::ImportCsv, IconEnum::Keyboard, IconEnum::Settings};
     auto labels = ActionEnumMapper::getActionNames(availableActions);
     auto  iconNames = IconEnumMapper::getIconNames(actionIcons);
     auto selectedIndex = horizontalSelector.select("", labels, "", "", iconNames);
@@ -500,18 +500,14 @@ bool VaultController::handleCsvImport() {
 
     display.subMessage(I18n::tr("Encrypting Vault..."), 0);
 
-    auto salt = cryptoService.generateSalt(globalState.getSaltSize());
-    auto jsonData = jsonTransformer.mergeEntriesAndCategoriesToJson(importedEntries, {});
-
-    // Save entries to entryService NOW, before clearing importedEntries
+    // Save entries to entryService FIRST, before we modify/clear importedEntries in serialization
     entryService.setEntries(importedEntries);
     entryService.setContainerName(vaultName);
     std::vector<Category> emptyCategories;
     categoryService.setCategories(emptyCategories);
 
-    // Clear importedEntries memory after building JSON and copying to entryService
-    importedEntries.clear();
-    importedEntries.shrink_to_fit();
+    auto salt = cryptoService.generateSalt(globalState.getSaltSize());
+    auto jsonData = jsonTransformer.mergeEntriesAndCategoriesToJson(importedEntries, emptyCategories);
 
     auto checksum = cryptoService.generateChecksum(jsonData, globalState.getChecksumSize());
     auto jsonEncrypted = cryptoService.encryptWithPassphrase(jsonData, pass1, salt);

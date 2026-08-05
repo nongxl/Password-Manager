@@ -141,21 +141,27 @@ bool JsonTransformer::extractEntriesAndCategoriesFromJson(const std::string& jso
     return true;
 }
 
-std::string JsonTransformer::mergeEntriesAndCategoriesToJson(const std::vector<Entry>& entries, const std::vector<Category>& categories) {
+std::string JsonTransformer::mergeEntriesAndCategoriesToJson(std::vector<Entry>& entries, std::vector<Category>& categories) {
+    // Print memory status before document creation
+    Serial.printf("[Memory] Save started. Free heap: %d, Max alloc block: %d\n", ESP.getFreeHeap(), ESP.getMaxAllocHeap());
+
     JsonDocument doc;
     JsonObject root = doc.to<JsonObject>();
 
     JsonArray categoriesArray = root.createNestedArray("categories");
-    for (const auto& category : categories) {
+    for (auto& category : categories) {
         JsonObject categoryObj = categoriesArray.createNestedObject();
         categoryObj["index"] = category.getIndex();
         categoryObj["name"] = category.getName();
         categoryObj["colorCode"] = category.getColorCode();
         categoryObj["iconPath"] = category.getIconPath();
+        
+        // Reset the category element to free up its heap string members immediately
+        category = Category();
     }
 
     JsonArray entriesArray = root.createNestedArray("entries");
-    for (const auto& entry : entries) {
+    for (auto& entry : entries) {
         JsonObject entryObj = entriesArray.createNestedObject();
         entryObj["id"] = entry.getId();
         entryObj["serviceName"] = entry.getServiceName();
@@ -171,12 +177,29 @@ std::string JsonTransformer::mergeEntriesAndCategoriesToJson(const std::vector<E
         entryObj["createdAt"] = static_cast<long>(entry.getCreatedAt());
         entryObj["updatedAt"] = static_cast<long>(entry.getUpdatedAt());
         entryObj["expiresAt"] = static_cast<long>(entry.getExpiresAt());
+
+        // Reset the entry element to free up its heap string members immediately
+        entry = Entry();
     }
 
+    // Free vectors memory block itself
+    entries.clear(); entries.shrink_to_fit();
+    categories.clear(); categories.shrink_to_fit();
+
+    Serial.printf("[Memory] Document built. Free heap: %d, Max alloc block: %d\n", ESP.getFreeHeap(), ESP.getMaxAllocHeap());
+
     std::string jsonContent;
-    // Pre-allocate memory to avoid multiple reallocations in std::string during serialization
-    jsonContent.reserve(measureJson(doc) + 16);
+    size_t requiredSize = measureJson(doc);
+    Serial.printf("[Memory] Measuring JSON: %d bytes needed.\n", requiredSize);
+    
+    // Allocate jsonContent with check
+    if (ESP.getMaxAllocHeap() < requiredSize + 16) {
+        Serial.println("[Memory] ERROR: Not enough continuous heap memory to reserve jsonContent!");
+    }
+    
+    jsonContent.reserve(requiredSize + 16);
     serializeJson(doc, jsonContent);
 
+    Serial.printf("[Memory] Serialization done. Free heap: %d, Max alloc block: %d\n", ESP.getFreeHeap(), ESP.getMaxAllocHeap());
     return jsonContent;
 }

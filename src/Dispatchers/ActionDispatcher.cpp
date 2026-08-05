@@ -126,5 +126,9 @@ void ActionDispatcher::executeAction(ActionEnum action) {
         case ActionEnum::UpdateSettings:
             provider.getUtilityController().handleGeneralSettings();
             break;
+
+        case ActionEnum::UsbKeyboard:
+            provider.getUtilityController().handleUsbKeyboard();
+            break;
     }
 }

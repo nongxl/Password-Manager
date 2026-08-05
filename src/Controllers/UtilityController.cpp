@@ -1,5 +1,7 @@
 #include "UtilityController.h"
 #include <Services/I18nService.h>
+#include <Services/IME/IME.h>
+#include <M5Cardputer.h>
 
 UtilityController::UtilityController(IView& display,
                                      IInput& input,
@@ -183,7 +185,7 @@ bool UtilityController::handleGeneralSettings() {
         for (const auto& v : currentValues) concatValues += v + "|";
 
         if (lastRenderRow != selectedRow || lastRenderValues != concatValues) {
-            display.topBar(I18n::tr("Settings"), true, false);
+            display.topBar(I18n::tr("Settings"), true, false, true);
             display.verticalSelection(currentValues, selectedRow, 4, settingLabels, {}, false);
             lastRenderRow = selectedRow;
             lastRenderValues = concatValues;
@@ -263,5 +265,87 @@ void UtilityController::handleInactivity() {
         globalState.setLoadedVaultPath("");
         globalState.setLoadedVaultPassword("");
         globalState.setVaultIsLocked(false);
+    }
+}
+
+static void popBackUtf8(std::string& str) {
+    if (str.empty()) return;
+    do {
+        str.pop_back();
+    } while (!str.empty() && ((str.back() & 0xC0) == 0x80));
+}
+
+void UtilityController::handleUsbKeyboard() {
+    IME& ime = IME::getInstance();
+    ime.begin();
+    ime.setActive(false);
+
+    std::string typedText = "";
+    char lastKey = 0;
+
+    // Initialize USB Keyboard Service
+    usbService.begin();
+
+    // Clear previous screen inputs & state
+    M5Cardputer.update();
+
+    while (true) {
+        // Redraw USB keyboard diagnostics & input screen
+        display.drawUsbKeyboardScreen(typedText, lastKey);
+
+        char key = input.handler();
+
+        // If keyboard state changed, redraw to refresh the real-time keys state on screen
+        if (M5Cardputer.Keyboard.isChange()) {
+            display.drawUsbKeyboardScreen(typedText, lastKey);
+        }
+
+        if (key == KEY_NONE) {
+            delay(10);
+            continue;
+        }
+
+        lastKey = key;
+
+        // Press keyboard physical ESC key (ASCII 27) to exit USB keyboard mode
+        if (key == 27) {
+            break;
+        }
+
+        // Toggle input method (Ctrl key press)
+        if (key == KEY_IME_TOGGLE) {
+            ime.toggle();
+            continue;
+        }
+
+        // IME logic (Pinyin)
+        if (ime.active()) {
+            String outString = "";
+            bool used = ime.handleKey(key, outString);
+            if (used) {
+                if (outString.length() > 0) {
+                    std::string commit(outString.c_str());
+                    typedText += commit;
+                    usbService.sendString(commit);
+                }
+                continue;
+            }
+        }
+
+        // Handle Backspace deletion
+        if (key == KEY_DEL) {
+            if (!typedText.empty()) {
+                popBackUtf8(typedText);
+                usbService.sendString("\b");
+            }
+            continue;
+        }
+
+        // Normal ASCII chars typing (English letters, symbols & space)
+        if (key >= 32 && key <= 126) {
+            std::string s(1, key);
+            typedText += s;
+            usbService.sendString(s);
+        }
     }
 }

@@ -16,7 +16,7 @@ public:
     std::vector<Entry> fromJsonToEntries(const std::string& jsonContent);
     std::string toJson(const std::vector<Category>& categories);
     std::vector<Category> fromJsonToCategories(const std::string& jsonContent);
-    std::string mergeEntriesAndCategoriesToJson(const std::vector<Entry>& entries, const std::vector<Category>& categories);
+    std::string mergeEntriesAndCategoriesToJson(std::vector<Entry>& entries, std::vector<Category>& categories);
     bool extractEntriesAndCategoriesFromJson(const std::string& jsonContent, std::vector<Entry>& outEntries, std::vector<Category>& outCategories);
 };
 

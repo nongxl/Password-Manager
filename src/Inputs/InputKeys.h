@@ -11,4 +11,6 @@
 #define KEY_ARROW_LEFT ','
 #define KEY_ARROW_RIGHT '/'
 
+#define KEY_IME_TOGGLE '\t'
+
 #endif // INPUT_KEYS_H

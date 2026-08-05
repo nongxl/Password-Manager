@@ -40,6 +40,7 @@ public:
     void handleLoadNvs();
     void handleWelcome();
     void handleInactivity();
+    void handleUsbKeyboard();
 
 private:
     IView& display;

@@ -58,17 +58,17 @@ bool EntryService::updateField(Entry& entry, const Field& field) {
     const std::string& newValue = field.getValue();
     Entry originalEntry = entry;
 
-    if (fieldName == "Title") {
+    if (fieldName == "Title" || fieldName == "标题") {
         entry.setServiceName(newValue);
-    } else if (fieldName == "User") {
+    } else if (fieldName == "User" || fieldName == "账号") {
         entry.setUsername(newValue);
-    } else if (fieldName == "Mail") {
+    } else if (fieldName == "Mail" || fieldName == "邮箱") {
         entry.setEmail(newValue);
-    } else if (fieldName == "Pass") {
+    } else if (fieldName == "Pass" || fieldName == "密码") {
         entry.setPassword(newValue);
-    } else if (fieldName == "Web") {
+    } else if (fieldName == "Web" || fieldName == "网址") {
         entry.setWebsite(newValue);
-    } else if (fieldName == "Note") {
+    } else if (fieldName == "Note" || fieldName == "备注") {
         entry.setNotes(newValue);
     } else {
         return false;

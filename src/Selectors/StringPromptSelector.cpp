@@ -1,4 +1,14 @@
 #include "StringPromptSelector.h"
+#include "Services/IME/IME.h"
+#include <M5Cardputer.h>
+
+// Safe UTF-8 backspace to prevent text corruption in Chinese characters
+static void popBackUtf8(std::string& str) {
+    if (str.empty()) return;
+    do {
+        str.pop_back();
+    } while (!str.empty() && ((str.back() & 0xC0) == 0x80));
+}
 
 StringPromptSelector::StringPromptSelector(IView& display, IInput& input)
     : display(display), input(input) {}
@@ -17,37 +27,81 @@ std::string StringPromptSelector::select(
     char key = KEY_NONE;
     size_t limit = getMaxInputLimit(maxInput);
 
+    // Initialize IME and ensure it is inactive by default (especially for password screens)
+    IME& ime = IME::getInstance();
+    ime.begin();
+    ime.setActive(false);
+
     display.topBar(title, false, false);
     display.stringPrompt(label, output, backButton, minLength);
 
     while (true) {
         key = input.handler();
+        if (key != KEY_NONE) {
+            Serial.printf("[Selector] Key received: 0x%02X (%d)\n", key, key);
+        }
 
-        if (key == KEY_OK && output.length() >= minLength) {
-            break; // confirm if minLength
-        }
-        if ((key == KEY_ARROW_LEFT || key == KEY_ESC_CUSTOM) && backButton) {
-            return ""; // return
-        }
-        if (key == KEY_DEL && !output.empty()) {
-            if (autoDelete) {
-                output = "";
-                autoDelete = false;
-            } else {
-                output.pop_back();
-            }
-        }
-        else if ((isalnumOnly ? std::isalnum(key) : std::isprint(key)) && output.size() < limit) {
-            output += key;
-            autoDelete = false;
+        if (M5Cardputer.Keyboard.isChange()) {
+            display.stringPrompt(label, output, backButton, minLength);
         }
 
         if (key != KEY_NONE) {
+            // 1. Toggle IME if Ctrl key is pressed
+            if (key == KEY_IME_TOGGLE) {
+                ime.toggle();
+                display.stringPrompt(label, output, backButton, minLength);
+                continue;
+            }
+
+            // 2. Let IME handle the key if it is active
+            if (ime.active()) {
+                String committed;
+                bool took = ime.handleKey(key, committed);
+                if (took) {
+                    if (committed.length() > 0) {
+                        if (output.size() + committed.length() < limit) {
+                            output += committed.c_str();
+                            autoDelete = false;
+                        }
+                    }
+                    display.stringPrompt(label, output, backButton, minLength);
+                    continue;
+                }
+            }
+
+            // 3. Exit without saving if ESC (BtnA) is pressed
+            if (key == KEY_ESC_CUSTOM) {
+                ime.setActive(false);
+                return value;
+            }
+
+            // 4. Fallback standard input handling
+            if (key == KEY_OK && output.length() >= minLength) {
+                break; // confirm if minLength
+            }
+            if (key == KEY_ARROW_LEFT && backButton) {
+                ime.setActive(false);
+                return ""; // return
+            }
+            if (key == KEY_DEL && !output.empty()) {
+                if (autoDelete) {
+                    output = "";
+                    autoDelete = false;
+                } else {
+                    popBackUtf8(output);
+                }
+            }
+            else if ((isalnumOnly ? std::isalnum(key) : std::isprint(key)) && output.size() < limit) {
+                output += key;
+                autoDelete = false;
+            }
+
             display.stringPrompt(label, output, backButton, minLength);  
         }
         delay(5);
     }
 
+    ime.setActive(false);
     return output;
 }
 

@@ -1,5 +1,6 @@
 #include "CardputerView.h"
 #include <Services/I18nService.h>
+#include "Services/IME/IME.h"
 
 namespace views {
 
@@ -61,7 +62,7 @@ void CardputerView::welcome(uint8_t defaultBrightness) {
     pushCanvas();
 }
 
-void CardputerView::topBar(const std::string& title, bool submenu, bool searchBar) {
+void CardputerView::topBar(const std::string& title, bool submenu, bool searchBar, bool showBattery) {
     uint8_t marginX = 4;
     uint8_t marginY = 14;
     int offsetX; // for text align
@@ -90,14 +91,58 @@ void CardputerView::topBar(const std::string& title, bool submenu, bool searchBa
     } else {
         Canvas.setTextColor(TEXT_COLOR);
         Canvas.setTextSize(TEXT_WIDE);
+        
         int maxWidth = submenu ? 190 : 220;
+        if (showBattery) {
+            maxWidth = submenu ? 150 : 180;
+        }
+
         std::string truncatedTitle = truncateStringToWidth(title, maxWidth);
-        offsetX = getCenterOffset(truncatedTitle, Canvas.width());
+        int textWidth = Canvas.textWidth(truncatedTitle.c_str());
+        offsetX = (Canvas.width() - textWidth) / 2;
+
+        if (showBattery && (offsetX + textWidth > 204)) {
+            offsetX = 204 - textWidth;
+        }
         if (submenu && offsetX < 25) {
             offsetX = 25; // Don't overlap with '<'
         }
         Canvas.setCursor(offsetX, marginY);
         Canvas.printf(truncatedTitle.c_str());
+    }
+
+    if (showBattery) {
+        int batteryWidth = 24;
+        int batteryHeight = 11;
+        int bx = Canvas.width() - 5 - batteryWidth - 2; // 209
+        int by = (TOP_BAR_HEIGHT - batteryHeight) / 2; // 9
+        
+        int level = getFilteredBatteryLevel();
+        
+        uint16_t color;
+        if (level >= 60) {
+            color = 0x2E64; // 柔和绿 (与 TFT_GREEN = 0x07E0 类似但更柔和)
+        } else if (level >= 20) {
+            color = 0xFDE0; // 黄色
+        } else {
+            color = 0xF800; // 红色
+        }
+        
+        // 绘制电池外框
+        Canvas.drawRoundRect(bx, by, batteryWidth, batteryHeight, 1, color);
+        // 绘制电池正极
+        Canvas.fillRoundRect(bx + batteryWidth, by + 3, 2, batteryHeight - 6, 1, color);
+        
+        // 绘制电量数字
+        Canvas.setTextColor(color);
+        Canvas.setTextSize(1.0); // 整数缩放，避免点阵丢失残缺
+        char valStr[8];
+        snprintf(valStr, sizeof(valStr), "%d", level);
+        int tw = Canvas.textWidth(valStr);
+        int tx = bx + (batteryWidth - tw) / 2;
+        int ty = by + 5; // 微调垂直定位，使数字在 11 像素高的边框内显得饱满且不残缺
+        Canvas.setCursor(tx, ty);
+        Canvas.printf(valStr);
     }
 }
 
@@ -132,6 +177,8 @@ void CardputerView::horizontalSelectionWithIcons(
         drawSdCardIcon();
     } else if (options[selectedIndex] == I18n::tr("Import CSV")) {
         drawCsvImportIcon();
+    } else if (options[selectedIndex] == I18n::tr("Keyboard")) {
+        drawKeyboardIcon();
     } else if (options[selectedIndex] == I18n::tr("Settings")) {
         drawSettingsIcon();
     } else if (options[selectedIndex] == I18n::tr("New Password")) {
@@ -399,41 +446,84 @@ void CardputerView::stringPrompt(std::string label, std::string value, bool back
     Canvas.setCursor(getCenterOffset(label), 48);
     Canvas.printf(label.c_str());
 
-    // Check the length of the input and truncate if necessary
+    // Draw Chinese IME status indicator ([拼] / [EN]) at X = 208, Y = 68 (right side of input box)
+    IME& ime = IME::getInstance();
+    Canvas.setTextSize(TEXT_MEDIUM);
+    if (ime.active()) {
+        Canvas.setTextColor(PRIMARY_COLOR);
+        const char* indicator = (ime.scheme() == IME::WUBI) ? "[五]" : 
+                               (ime.scheme() == IME::PINYIN) ? "[拼]" : "[双]";
+        Canvas.drawString(indicator, 208, 68);
+    } else {
+        Canvas.setTextColor(0x7BEF); // Gray color for disabled status
+        Canvas.drawString("[EN]", 208, 68);
+    }
+
+    // Safe UTF-8 truncation to prevent cutting middle bytes of Chinese chars
     std::string truncatedInput;
     if (value.length() > 20) {
-        truncatedInput = value.substr(value.length() - 20); // Get the last characters
+        size_t start = value.length() - 20;
+        while (start < value.length() && ((value[start] & 0xC0) == 0x80)) {
+            start++;
+        }
+        truncatedInput = value.substr(start);
     } else {
         truncatedInput = value;
     }
 
-    // input
+    // Input box
     Canvas.setTextSize(TEXT_MEDIUM_LARGE);
-    Canvas.fillRoundRect(42, 62, 155, 25, DEFAULT_ROUND_RECT, RECT_COLOR_DARK);
-    Canvas.setCursor(51, 73);
+    Canvas.fillRoundRect(42, 62, 146, 25, DEFAULT_ROUND_RECT, RECT_COLOR_DARK);
+    Canvas.setTextColor(TEXT_COLOR);
+    Canvas.setCursor(51, 68); // Adjusted Y from 73 to 68 for perfect baseline centering
     Canvas.printf(truncatedInput.c_str());
 
-    size_t xPos = 110; 
-    if (backButton) {
-        // < button
-        Canvas.fillRoundRect(53, 95, 40, 20, DEFAULT_ROUND_RECT, RECT_COLOR_DARK);
-        Canvas.drawRoundRect(53, 95, 40, 20, DEFAULT_ROUND_RECT, PRIMARY_COLOR);
-        Canvas.setCursor(70, 105);
-        Canvas.printf("<");
-        xPos = 135;
-    }
+    // Candidate bar or OK/Back buttons
+    if (ime.active() && ime.composing()) {
+        // Clear buttons area
+        Canvas.fillRect(12, 92, Canvas.width() - 24, 30, BACKGROUND_COLOR);
 
-    // Button ok
-    if (value.length() < minLength) {
-        Canvas.fillRoundRect(xPos-30, 95, 80, 20, DEFAULT_ROUND_RECT, RECT_COLOR_DARK);
-        Canvas.drawRoundRect(xPos-30, 95, 80, 20, DEFAULT_ROUND_RECT, PRIMARY_COLOR);
+        // Draw typing composition (e.g., > nihao)
+        Canvas.setTextSize(TEXT_SMALL);
+        Canvas.setTextColor(PRIMARY_COLOR);
+        Canvas.drawString(("> " + std::string(ime.composition().c_str())).c_str(), 15, 93);
+
+        // Draw candidates (compact inline, unified string to prevent overlap)
+        auto &cands = ime.candidates();
+        int startX = 40;
+        for (size_t i = 0; i < cands.size(); i++) {
+            std::string item = std::to_string(i + 1) + cands[i].c_str();
+            Canvas.setTextColor(TEXT_COLOR);
+            Canvas.drawString(item.c_str(), startX, 107);
+            startX += 21; // 21px step
+        }
     } else {
-        Canvas.fillRoundRect(xPos-30, 95, 80, 20, DEFAULT_ROUND_RECT, PRIMARY_COLOR);
+        size_t xPos = 110; 
+        if (backButton) {
+            // < button
+            Canvas.fillRoundRect(53, 95, 40, 20, DEFAULT_ROUND_RECT, RECT_COLOR_DARK);
+            Canvas.drawRoundRect(53, 95, 40, 20, DEFAULT_ROUND_RECT, PRIMARY_COLOR);
+            Canvas.setTextColor(TEXT_COLOR);
+            Canvas.setTextSize(TEXT_MEDIUM);
+            Canvas.setCursor(70, 100); // Centered text, adjusted Y from 105 to 100
+            Canvas.printf("<");
+            xPos = 135;
+        }
+
+        // Button ok
+        if (value.length() < minLength) {
+            Canvas.fillRoundRect(xPos-30, 95, 80, 20, DEFAULT_ROUND_RECT, RECT_COLOR_DARK);
+            Canvas.drawRoundRect(xPos-30, 95, 80, 20, DEFAULT_ROUND_RECT, PRIMARY_COLOR);
+        } else {
+            Canvas.fillRoundRect(xPos-30, 95, 80, 20, DEFAULT_ROUND_RECT, PRIMARY_COLOR);
+        }
+
+        Canvas.setTextColor(TEXT_COLOR);
+        Canvas.setTextSize(TEXT_MEDIUM);
+        Canvas.setCursor(xPos+5, 100); // Centered text, adjusted Y from 106 to 100
+        Canvas.printf("OK");
     }
 
-    Canvas.setTextSize(TEXT_MEDIUM);
-    Canvas.setCursor(xPos+5, 106);
-    Canvas.printf("OK");
     pushCanvas();
 }
 
@@ -499,7 +589,7 @@ void CardputerView::value(std::string label, std::string value) {
 
     Canvas.setCursor(38, 114);
     Canvas.setTextColor(PRIMARY_COLOR);
-    Canvas.printf("modify");
+    Canvas.printf(I18n::tr("modify").c_str());
 
     // Display "OK" button
     Canvas.fillRoundRect(125, 105, 26, 16, DEFAULT_ROUND_RECT, PRIMARY_COLOR);
@@ -509,7 +599,7 @@ void CardputerView::value(std::string label, std::string value) {
 
     Canvas.setCursor(156, 114);
     Canvas.setTextColor(PRIMARY_COLOR);
-    Canvas.printf("type");
+    Canvas.printf(I18n::tr("type").c_str());
 
     Canvas.setTextColor(TEXT_COLOR);
     pushCanvas();
@@ -913,4 +1003,122 @@ void CardputerView::drawCsvImportIcon(int x, int y) {
     Canvas.fillTriangle(arrowX - 8, arrowY + 4, arrowX + 8, arrowY + 4, arrowX, arrowY + 12, PRIMARY_COLOR);
 }
 
+int CardputerView::getFilteredBatteryLevel() {
+    static float filteredLevel = -1.0f;
+    static uint32_t lastReadMs = 0;
+    
+    int raw = M5.Power.getBatteryLevel();
+    if (raw < 0) raw = 0;
+    if (raw > 100) raw = 100;
+    
+    uint32_t now = millis();
+    if (filteredLevel < 0) {
+        filteredLevel = raw;
+        lastReadMs = now;
+    } else if (now - lastReadMs > 2000) {
+        if (abs(raw - (int)filteredLevel) > 15) {
+            filteredLevel = raw;
+        } else {
+            filteredLevel = 0.1f * raw + 0.9f * filteredLevel;
+        }
+        lastReadMs = now;
+    }
+    
+    return (int)(filteredLevel + 0.5f);
 }
+
+void CardputerView::drawKeyboardIcon(int x, int y) {
+    // Clear area
+    Canvas.fillRect(x - 10, y, 90, 80, BACKGROUND_COLOR);
+
+    // Keyboard case (X size = 70, Y size = 45)
+    int kbX = x - 5;
+    int kbY = y + 15;
+    int kbW = 70;
+    int kbH = 45;
+    Canvas.fillRoundRect(kbX, kbY, kbW, kbH, 6, RECT_COLOR_DARK);
+    Canvas.drawRoundRect(kbX, kbY, kbW, kbH, 6, PRIMARY_COLOR);
+
+    // Draw little key grids
+    // Row 1 keys
+    for (int i = 0; i < 6; i++) {
+        Canvas.fillRoundRect(kbX + 6 + i * 10, kbY + 6, 7, 6, 1, PRIMARY_COLOR);
+    }
+    // Row 2 keys
+    for (int i = 0; i < 6; i++) {
+        Canvas.fillRoundRect(kbX + 8 + i * 10, kbY + 16, 7, 6, 1, PRIMARY_COLOR);
+    }
+    // Row 3 keys
+    for (int i = 0; i < 2; i++) {
+        Canvas.fillRoundRect(kbX + 6 + i * 10, kbY + 26, 7, 6, 1, PRIMARY_COLOR);
+    }
+    // Spacebar
+    Canvas.fillRoundRect(kbX + 27, kbY + 26, 22, 6, 1, PRIMARY_COLOR);
+    // Right side key
+    Canvas.fillRoundRect(kbX + 53, kbY + 26, 7, 6, 1, PRIMARY_COLOR);
+
+    // Row 4 keys
+    for (int i = 0; i < 4; i++) {
+        int xOffset = (i < 2) ? (6 + i * 10) : (33 + (i - 2) * 10);
+        Canvas.fillRoundRect(kbX + xOffset, kbY + 36, 7, 5, 1, PRIMARY_COLOR);
+    }
+}
+
+void CardputerView::drawUsbKeyboardScreen(const std::string& typedText, char lastKey) {
+    // 1. Redraw top bar
+    topBar(I18n::tr("Keyboard"), true, false, true);
+
+    // 2. Clear client area (from Y=30 to Y=135)
+    Canvas.fillRect(0, 30, Canvas.width(), Canvas.height() - 30, BACKGROUND_COLOR);
+
+    // 3. IME status & composition (Y = 42)
+    IME& ime = IME::getInstance();
+    int curY = 42;
+    Canvas.setTextSize(TEXT_MEDIUM);
+    if (ime.active()) {
+        Canvas.setTextColor(PRIMARY_COLOR); 
+        Canvas.drawString("[拼]", 40, curY);
+
+        if (ime.composing()) {
+            Canvas.setTextColor(PRIMARY_COLOR);
+            Canvas.drawString(("> " + std::string(ime.composition().c_str())).c_str(), 70, curY);
+            
+            // Draw candidates list (compact inline, unified string) (Y = 62)
+            Canvas.setTextSize(TEXT_SMALL);
+            auto &cands = ime.candidates();
+            int startX = 40;
+            for (size_t i = 0; i < cands.size(); i++) {
+                std::string item = std::to_string(i + 1) + cands[i].c_str();
+                Canvas.setTextColor(TEXT_COLOR);
+                Canvas.drawString(item.c_str(), startX, curY + 20);
+                startX += 21; // 21px step
+            }
+        }
+    } else {
+        Canvas.setTextColor(0x7BEF); 
+        Canvas.drawString("[EN]", 40, curY);
+    }
+
+    // 4. Typed text preview (Fixed Y positions at bottom to prevent overlaps, shifted to X=40)
+    Canvas.setTextSize(TEXT_SMALL);
+    Canvas.setTextColor(0x7BEF); // Gray
+    Canvas.drawString(I18n::tr("Typed & Sent:").c_str(), 40, 96);
+
+    Canvas.setTextSize(TEXT_MEDIUM);
+    Canvas.setTextColor(TEXT_COLOR); // White
+    
+    std::string dispText = typedText;
+    if (dispText.length() > 24) {
+        size_t start = dispText.length() - 24;
+        while (start < dispText.length() && ((dispText[start] & 0xC0) == 0x80)) {
+            start++;
+        }
+        dispText = "..." + dispText.substr(start);
+    }
+    Canvas.drawString(dispText.c_str(), 40, 112);
+
+    pushCanvas();
+}
+
+}
+

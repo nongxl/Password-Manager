@@ -37,7 +37,7 @@ public:
     void setBrightness(uint16_t brightness) override;
     uint8_t getBrightness() override;
     void welcome(uint8_t defaultBrightness=140);
-    void topBar(const std::string& title, bool submenu, bool searchBar) override;
+    void topBar(const std::string& title, bool submenu, bool searchBar, bool showBattery = false) override;
     void horizontalSelection(const std::vector<std::string>& options, uint16_t selectedIndex, const std::string& description1="", const std::string& description2="", const std::vector<std::string>& icons={});
     void verticalSelection(
         const std::vector<std::string>& options,
@@ -52,6 +52,7 @@ public:
     void stringPrompt(std::string label, std::string value, bool backButton, size_t minLength);
     void confirmationPrompt(std::string label);
     void debug(const std::string& message) override;
+    void drawUsbKeyboardScreen(const std::string& typedText, char lastKey) override;
     void drawVaultIcon(int x = 86, int y = 10, uint16_t color = PRIMARY_COLOR, size_t w=70, size_t h=50);
     void drawFileIcon(int x = 92, int y = 10);
     void drawSettingsIcon(int x = 80, int y = 5);
@@ -60,7 +61,9 @@ public:
     void drawMinusIcon(int x=120, int y=47, uint16_t color = PRIMARY_COLOR);
     void drawLockIcon(int x=120, int y=78, uint16_t color = PRIMARY_COLOR, size_t w=60, size_t h=45);
     void drawCsvImportIcon(int x=90, int y=10);
+    void drawKeyboardIcon(int x = 90, int y = 10);
 private:
+    int getFilteredBatteryLevel();
     static M5GFX* Display; // Variable statique pour l'affichage
     static M5Canvas Canvas; // Offscreen canvas for double-buffering
     void pushCanvas();
