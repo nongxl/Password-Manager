@@ -82,12 +82,35 @@ void CardputerView::topBar(const std::string& title, bool submenu, bool searchBa
     if (searchBar) {
         Canvas.setTextColor(TEXT_COLOR);
 
-        int maxWidth = Canvas.width() - 40; // reserve space for search icon
+        int maxWidth = Canvas.width() - 80; // reserve space for search icon and left status indicator
         std::string searchQuery = title.empty() ? I18n::tr("Type to search") : truncateStringToWidth(title, maxWidth);
         drawSearchIcon(Canvas.width() - 20, marginY-2, 10, PRIMARY_COLOR);
-        offsetX = getCenterOffset(searchQuery, Canvas.width());
+        
+        int textWidth = Canvas.textWidth(searchQuery.c_str());
+        offsetX = (Canvas.width() - textWidth) / 2;
+        
+        // Ensure leftmost visual alignment stays clear of screen physical border
+        if (offsetX < 36) {
+            offsetX = 36;
+        }
+
         Canvas.setCursor(offsetX, marginY);
         Canvas.printf(searchQuery.c_str());
+
+        // Draw IME status indicator (e.g., [拼] or [EN]) tight to the left of the query text
+        IME& ime = IME::getInstance();
+        int indicatorX = offsetX - 28;
+        int indicatorY = marginY;
+        Canvas.setTextSize(TEXT_MEDIUM);
+        if (ime.active()) {
+            Canvas.setTextColor(PRIMARY_COLOR);
+            const char* indicator = (ime.scheme() == IME::WUBI) ? "[五]" : 
+                                   (ime.scheme() == IME::PINYIN) ? "[拼]" : "[双]";
+            Canvas.drawString(indicator, indicatorX, indicatorY);
+        } else {
+            Canvas.setTextColor(0x7BEF); // Gray color
+            Canvas.drawString("[EN]", indicatorX, indicatorY);
+        }
     } else {
         Canvas.setTextColor(TEXT_COLOR);
         Canvas.setTextSize(TEXT_WIDE);
@@ -145,23 +168,6 @@ void CardputerView::topBar(const std::string& title, bool submenu, bool searchBa
         Canvas.setCursor(tx, ty);
         Canvas.printf(valStr);
         Canvas.setFont(&fonts::efontCN_12); // 恢复中文字体
-    }
-
-    // Draw IME status indicator (e.g., [拼] or [EN]) in topBar strictly when searchBar is active
-    if (searchBar) {
-        IME& ime = IME::getInstance();
-        int indicatorX = showBattery ? (Canvas.width() - 65) : (Canvas.width() - 32);
-        int indicatorY = marginY;
-        Canvas.setTextSize(TEXT_MEDIUM);
-        if (ime.active()) {
-            Canvas.setTextColor(PRIMARY_COLOR);
-            const char* indicator = (ime.scheme() == IME::WUBI) ? "[五]" : 
-                                   (ime.scheme() == IME::PINYIN) ? "[拼]" : "[双]";
-            Canvas.drawString(indicator, indicatorX, indicatorY);
-        } else {
-            Canvas.setTextColor(0x7BEF); // Gray color
-            Canvas.drawString("[EN]", indicatorX, indicatorY);
-        }
     }
 }
 
