@@ -83,20 +83,18 @@ int VerticalSelector::select(
             inactivityManager.reset();
         }
 
-        // 1. Priority Interception: If composing Pinyin, forward all typing/editing keys strictly to IME
-        if (searchBar && ime.active() && ime.composing()) {
-            if (key == KEY_DEL || key == KEY_OK || key == ' ' || (key >= '1' && key <= '9') || (key >= 'a' && key <= 'z') || (key >= 'A' && key <= 'Z')) {
-                String committed = "";
-                bool used = ime.handleKey(key, committed);
-                if (used) {
-                    if (committed.length() > 0) {
-                        searchQuery += committed.c_str();
-                        filteredOptions = filterOptions(options, searchQuery);
-                        currentIndex = 0;
-                    }
-                    lastIndex = -1; // force refresh
-                    continue;
+        // 1. Let IME handle the key strictly if it is active
+        if (searchBar && ime.active()) {
+            String committed = "";
+            bool took = ime.handleKey(key, committed);
+            if (took) {
+                if (committed.length() > 0) {
+                    searchQuery += committed.c_str();
+                    filteredOptions = filterOptions(options, searchQuery);
+                    currentIndex = 0;
                 }
+                lastIndex = -1; // force refresh
+                continue;
             }
         }
 
@@ -115,7 +113,7 @@ int VerticalSelector::select(
             }
         }
 
-        // Handle Backspace for text search (non-composing)
+        // Handle Backspace for text search
         if (key == KEY_DEL) {
             if (searchBar) {
                 if (!searchQuery.empty()) {
@@ -127,20 +125,6 @@ int VerticalSelector::select(
                 }
             }
             continue;
-        }
-
-        // Handle Chinese input keys starting a new composition (non-composing)
-        if (searchBar && ime.active()) {
-            String committed = "";
-            bool used = ime.handleKey(key, committed);
-            if (used) {
-                if (committed.length() > 0) {
-                    searchQuery += committed.c_str();
-                    filteredOptions = filterOptions(options, searchQuery);
-                    currentIndex = 0;
-                }
-                continue;
-            }
         }
 
         switch (key) {
@@ -281,24 +265,22 @@ int VerticalSelector::selectWithEntries(const std::string& title, const std::vec
             inactivityManager.reset();
         }
 
-        // 1. Priority Interception: If composing Pinyin, forward all typing/editing keys strictly to IME
-        if (ime.active() && ime.composing()) {
-            if (key == KEY_DEL || key == KEY_OK || key == ' ' || (key >= '1' && key <= '9') || (key >= 'a' && key <= 'z') || (key >= 'A' && key <= 'Z')) {
-                String committed = "";
-                bool used = ime.handleKey(key, committed);
-                if (used) {
-                    if (committed.length() > 0) {
-                        if (!isSearching) {
-                            isSearching = true;
-                            searchQuery.clear();
-                        }
-                        searchQuery += committed.c_str();
-                        currentSearchQuery = searchQuery;
-                        goto do_filter;
+        // 1. Let IME handle the key strictly if it is active
+        if (ime.active()) {
+            String committed = "";
+            bool took = ime.handleKey(key, committed);
+            if (took) {
+                if (committed.length() > 0) {
+                    if (!isSearching) {
+                        isSearching = true;
+                        searchQuery.clear();
                     }
-                    lastIndex = -1; // force refresh
-                    continue;
+                    searchQuery += committed.c_str();
+                    currentSearchQuery = searchQuery;
+                    goto do_filter;
                 }
+                lastIndex = -1; // force refresh
+                continue;
             }
         }
 
@@ -343,23 +325,6 @@ int VerticalSelector::selectWithEntries(const std::string& title, const std::vec
                 popBackUtf8(searchQuery);
                 currentSearchQuery = searchQuery;
                 goto do_filter;
-            }
-        } else if (ime.active()) {
-            // Handle Chinese input keys starting a new composition (non-composing)
-            String committed = "";
-            bool used = ime.handleKey(key, committed);
-            if (used) {
-                if (committed.length() > 0) {
-                    if (!isSearching) {
-                        isSearching = true;
-                        searchQuery.clear();
-                    }
-                    searchQuery += committed.c_str();
-                    currentSearchQuery = searchQuery;
-                    goto do_filter;
-                }
-                lastIndex = -1; // force display redraw to show composition
-                continue;
             }
         } else if (std::isprint((unsigned char)key) && key != ' ') {
             if (!isSearching) {
