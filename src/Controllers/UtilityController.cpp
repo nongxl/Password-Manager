@@ -318,33 +318,42 @@ void UtilityController::handleUsbKeyboard() {
             continue;
         }
 
-        // IME logic (Pinyin)
+        // 1. Local IME (Pinyin) processing for device screen preview only
+        bool imeTook = false;
+        String outString = "";
         if (ime.active()) {
-            String outString = "";
-            bool used = ime.handleKey(key, outString);
-            if (used) {
-                if (outString.length() > 0) {
-                    std::string commit(outString.c_str());
-                    typedText += commit;
-                    usbService.sendString(commit);
-                }
-                continue;
+            imeTook = ime.handleKey(key, outString);
+            if (outString.length() > 0) {
+                // Only append to device screen preview, DO NOT send UTF-8 hanzi bytes to USB
+                typedText += outString.c_str();
             }
         }
 
-        // Handle Backspace deletion
+        // 2. Backspace deletion handling
         if (key == KEY_DEL) {
-            if (!typedText.empty()) {
-                popBackUtf8(typedText);
-                usbService.sendString("\b");
+            if (ime.active() && ime.composing()) {
+                String committed;
+                ime.handleKey(key, committed); // update local composition list
+            } else {
+                if (!typedText.empty()) {
+                    popBackUtf8(typedText);
+                }
             }
+            // Unconditionally forward backspace to host PC to make delete work infinitely!
+            usbService.sendString("\b");
             continue;
         }
 
-        // Normal ASCII chars typing (English letters, symbols & space)
+        // 3. Regular ASCII characters forwarding to host PC
         if (key >= 32 && key <= 126) {
             std::string s(1, key);
-            typedText += s;
+            
+            // If English or IME didn't consume it for composition, append to local preview
+            if (!imeTook) {
+                typedText += s;
+            }
+            
+            // Forward ASCII character to host PC (which invokes the host PC's IME to type Chinese)
             usbService.sendString(s);
         }
     }
