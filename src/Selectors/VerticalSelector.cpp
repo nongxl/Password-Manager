@@ -84,82 +84,84 @@ int VerticalSelector::select(
             inactivityManager.reset();
         }
 
-        // 1. Let IME handle the key strictly if it is active
-        if (searchBar && ime.active()) {
-            String committed = "";
-            bool took = ime.handleKey(key, committed);
-            if (took) {
-                if (committed.length() > 0) {
-                    searchQuery += committed.c_str();
-                    filteredOptions = filterOptions(options, searchQuery);
-                    currentIndex = 0;
-                    
-                    // Wait for key release to prevent physical debounce leakage
-                    M5Cardputer.update();
-                    while (M5Cardputer.Keyboard.isPressed()) {
+        if (key != KEY_NONE) {
+            // 1. Let IME handle the key strictly if it is active
+            if (searchBar && ime.active()) {
+                String committed = "";
+                bool took = ime.handleKey(key, committed);
+                if (took) {
+                    if (committed.length() > 0) {
+                        searchQuery += committed.c_str();
+                        filteredOptions = filterOptions(options, searchQuery);
+                        currentIndex = 0;
+                        
+                        // Wait for key release to prevent physical debounce leakage
                         M5Cardputer.update();
-                        delay(5);
+                        while (M5Cardputer.Keyboard.isPressed()) {
+                            M5Cardputer.update();
+                            delay(5);
+                        }
                     }
+                    lastIndex = -1; // force refresh
+                    continue;
                 }
-                lastIndex = -1; // force refresh
+            }
+
+            // Toggle input method (Ctrl key press)
+            if (key == KEY_IME_TOGGLE) {
+                ime.toggle();
+                lastIndex = -1; // force display redraw to show status Indicator
                 continue;
             }
-        }
 
-        // Toggle input method (Ctrl key press)
-        if (key == KEY_IME_TOGGLE) {
-            ime.toggle();
-            lastIndex = -1; // force display redraw to show status Indicator
-            continue;
-        }
-
-        // Verify shortcuts
-        if (!shortcuts.empty()) {
-            int shortcutIndex = checkShortcut(shortcuts, key);
-            if (shortcutIndex != -1) {
-                return shortcutIndex;
-            }
-        }
-
-        // Handle Backspace for text search
-        if (key == KEY_DEL) {
-            if (searchBar) {
-                if (!searchQuery.empty()) {
-                    popBackUtf8(searchQuery);
-                    filteredOptions = filterOptions(options, searchQuery);
-                    currentIndex = 0;
-                } else {
-                    filteredOptions = options;
+            // Verify shortcuts
+            if (!shortcuts.empty()) {
+                int shortcutIndex = checkShortcut(shortcuts, key);
+                if (shortcutIndex != -1) {
+                    return shortcutIndex;
                 }
             }
-            continue;
-        }
 
-        switch (key) {
-            case KEY_ARROW_UP:
-                currentIndex = (currentIndex > 0) ? currentIndex - 1 : filteredOptions.size() - 1;
-                break;
-            case KEY_ARROW_DOWN:
-                currentIndex = (currentIndex < filteredOptions.size() - 1) ? currentIndex + 1 : 0;
-                break;
-            case KEY_OK:
-                for (size_t i = 0; i < options.size(); ++i) {
-                    if (options[i] == filteredOptions[currentIndex]) {
-                        return i;
+            // Handle Backspace for text search
+            if (key == KEY_DEL) {
+                if (searchBar) {
+                    if (!searchQuery.empty()) {
+                        popBackUtf8(searchQuery);
+                        filteredOptions = filterOptions(options, searchQuery);
+                        currentIndex = 0;
+                    } else {
+                        filteredOptions = options;
                     }
                 }
-                break;
-            case KEY_ESC_CUSTOM:
-            case KEY_ARROW_LEFT: // Back
-                return -1;
-            default:
-                // Normal English typing input
-                if (searchBar && std::isprint((unsigned char)key) && key != ' ') {
-                    searchQuery += key;
-                    filteredOptions = filterOptions(options, searchQuery);
-                    currentIndex = 0;
-                }
-                break;
+                continue;
+            }
+
+            switch (key) {
+                case KEY_ARROW_UP:
+                    currentIndex = (currentIndex > 0) ? currentIndex - 1 : filteredOptions.size() - 1;
+                    break;
+                case KEY_ARROW_DOWN:
+                    currentIndex = (currentIndex < filteredOptions.size() - 1) ? currentIndex + 1 : 0;
+                    break;
+                case KEY_OK:
+                    for (size_t i = 0; i < options.size(); ++i) {
+                        if (options[i] == filteredOptions[currentIndex]) {
+                            return i;
+                        }
+                    }
+                    break;
+                case KEY_ESC_CUSTOM:
+                case KEY_ARROW_LEFT: // Back
+                    return -1;
+                default:
+                    // Normal English typing input
+                    if (searchBar && std::isprint((unsigned char)key) && key != ' ') {
+                        searchQuery += key;
+                        filteredOptions = filterOptions(options, searchQuery);
+                        currentIndex = 0;
+                    }
+                    break;
+            }
         }
     }
 }
@@ -273,83 +275,85 @@ int VerticalSelector::selectWithEntries(const std::string& title, const std::vec
             inactivityManager.reset();
         }
 
-        // 1. Let IME handle the key strictly if it is active
-        if (ime.active()) {
-            String committed = "";
-            bool took = ime.handleKey(key, committed);
-            if (took) {
-                if (committed.length() > 0) {
-                    if (!isSearching) {
-                        isSearching = true;
-                        searchQuery.clear();
-                    }
-                    searchQuery += committed.c_str();
-                    currentSearchQuery = searchQuery;
+        if (key != KEY_NONE) {
+            // 1. Let IME handle the key strictly if it is active
+            if (ime.active()) {
+                String committed = "";
+                bool took = ime.handleKey(key, committed);
+                if (took) {
+                    if (committed.length() > 0) {
+                        if (!isSearching) {
+                            isSearching = true;
+                            searchQuery.clear();
+                        }
+                        searchQuery += committed.c_str();
+                        currentSearchQuery = searchQuery;
 
-                    // Wait for key release to prevent physical debounce leakage
-                    M5Cardputer.update();
-                    while (M5Cardputer.Keyboard.isPressed()) {
+                        // Wait for key release to prevent physical debounce leakage
                         M5Cardputer.update();
-                        delay(5);
-                    }
+                        while (M5Cardputer.Keyboard.isPressed()) {
+                            M5Cardputer.update();
+                            delay(5);
+                        }
 
-                    goto do_filter;
+                        goto do_filter;
+                    }
+                    lastIndex = -1; // force refresh
+                    continue;
                 }
-                lastIndex = -1; // force refresh
+            }
+
+            // Toggle input method (Ctrl key press)
+            if (key == KEY_IME_TOGGLE) {
+                ime.toggle();
+                lastIndex = -1; // force display redraw to show status Indicator
                 continue;
             }
-        }
 
-        // Toggle input method (Ctrl key press)
-        if (key == KEY_IME_TOGGLE) {
-            ime.toggle();
-            lastIndex = -1; // force display redraw to show status Indicator
-            continue;
-        }
-
-        if (key == KEY_ARROW_UP) {
-            if (!filteredIndices.empty()) {
-                currentIndex = (currentIndex > 0) ? currentIndex - 1 : filteredIndices.size() - 1;
-            }
-        } else if (key == KEY_ARROW_DOWN) {
-            if (!filteredIndices.empty()) {
-                currentIndex = (currentIndex < filteredIndices.size() - 1) ? currentIndex + 1 : 0;
-            }
-        } else if (key == KEY_OK) {
-            if (!filteredIndices.empty() && currentIndex >= 0 && currentIndex < (int)filteredIndices.size()) {
-                currentSearchQuery = searchQuery;
-                return filteredIndices[currentIndex];
-            }
-            currentSearchQuery.clear();
-            return -1;
-        } else if (key == KEY_ESC_CUSTOM || key == KEY_ARROW_LEFT) {
-            if (isSearching) {
-                isSearching = false;
-                searchQuery.clear();
-                currentSearchQuery.clear();
-                filteredIndices.clear();
-                for (size_t i = 0; i < entries.size(); ++i) filteredIndices.push_back(i);
-                currentIndex = 0;
-                lastQuerySize = -1;
-            } else {
+            if (key == KEY_ARROW_UP) {
+                if (!filteredIndices.empty()) {
+                    currentIndex = (currentIndex > 0) ? currentIndex - 1 : filteredIndices.size() - 1;
+                }
+            } else if (key == KEY_ARROW_DOWN) {
+                if (!filteredIndices.empty()) {
+                    currentIndex = (currentIndex < filteredIndices.size() - 1) ? currentIndex + 1 : 0;
+                }
+            } else if (key == KEY_OK) {
+                if (!filteredIndices.empty() && currentIndex >= 0 && currentIndex < (int)filteredIndices.size()) {
+                    currentSearchQuery = searchQuery;
+                    return filteredIndices[currentIndex];
+                }
                 currentSearchQuery.clear();
                 return -1;
-            }
-        } else if (key == KEY_DEL) {
-            // Handle Backspace for text search (non-composing)
-            if (isSearching && !searchQuery.empty()) {
-                popBackUtf8(searchQuery);
+            } else if (key == KEY_ESC_CUSTOM || key == KEY_ARROW_LEFT) {
+                if (isSearching) {
+                    isSearching = false;
+                    searchQuery.clear();
+                    currentSearchQuery.clear();
+                    filteredIndices.clear();
+                    for (size_t i = 0; i < entries.size(); ++i) filteredIndices.push_back(i);
+                    currentIndex = 0;
+                    lastQuerySize = -1;
+                } else {
+                    currentSearchQuery.clear();
+                    return -1;
+                }
+            } else if (key == KEY_DEL) {
+                // Handle Backspace for text search (non-composing)
+                if (isSearching && !searchQuery.empty()) {
+                    popBackUtf8(searchQuery);
+                    currentSearchQuery = searchQuery;
+                    goto do_filter;
+                }
+            } else if (std::isprint((unsigned char)key) && key != ' ') {
+                if (!isSearching) {
+                    isSearching = true;
+                    searchQuery.clear();
+                }
+                searchQuery += key;
                 currentSearchQuery = searchQuery;
                 goto do_filter;
             }
-        } else if (std::isprint((unsigned char)key) && key != ' ') {
-            if (!isSearching) {
-                isSearching = true;
-                searchQuery.clear();
-            }
-            searchQuery += key;
-            currentSearchQuery = searchQuery;
-            goto do_filter;
         }
 
         continue;
