@@ -1079,7 +1079,7 @@ void CardputerView::drawUsbKeyboardScreen(const std::string& typedText, char las
     // 3. Typed text preview (Upper area, shifted to X=28, Y=42 and Y=55)
     Canvas.setTextSize(TEXT_SMALL);
     Canvas.setTextColor(0x7BEF); // Gray
-    Canvas.drawString(I18n::tr("Typed & Sent:").c_str(), 28, 42);
+    Canvas.drawString((std::string("     ") + I18n::tr("Typed & Sent:")).c_str(), 28, 42);
 
     Canvas.setTextSize(TEXT_MEDIUM);
     Canvas.setTextColor(TEXT_COLOR); // White
