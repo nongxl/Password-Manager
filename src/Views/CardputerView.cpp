@@ -486,6 +486,10 @@ void CardputerView::stringPrompt(std::string label, std::string value, bool back
         // Draw typing composition (e.g., > nihao)
         Canvas.setTextSize(TEXT_SMALL);
         Canvas.setTextColor(PRIMARY_COLOR);
+        
+        auto oldDatum = Canvas.getTextDatum();
+        Canvas.setTextDatum(top_left);
+        
         Canvas.drawString(("> " + std::string(ime.composition().c_str())).c_str(), 15, 93);
 
         // Draw candidates (compact inline, dual-color, precise gap)
@@ -502,6 +506,7 @@ void CardputerView::stringPrompt(std::string label, std::string value, bool back
             
             startX += 21; // 21px step
         }
+        Canvas.setTextDatum(oldDatum);
     } else {
         size_t xPos = 110; 
         if (backButton) {
@@ -1070,6 +1075,9 @@ void CardputerView::drawKeyboardIcon(int x, int y) {
 }
 
 void CardputerView::drawUsbKeyboardScreen(const std::string& typedText, char lastKey) {
+    auto oldDatum = Canvas.getTextDatum();
+    Canvas.setTextDatum(top_left);
+
     // 1. Redraw top bar
     topBar(I18n::tr("Keyboard"), true, false, true);
 
@@ -1079,7 +1087,7 @@ void CardputerView::drawUsbKeyboardScreen(const std::string& typedText, char las
     // 3. Typed text preview (Upper area, shifted to X=28, Y=42 and Y=55)
     Canvas.setTextSize(TEXT_SMALL);
     Canvas.setTextColor(0x7BEF); // Gray
-    Canvas.drawString((std::string("     ") + I18n::tr("Typed & Sent:")).c_str(), 28, 42);
+    Canvas.drawString(I18n::tr("Typed & Sent:").c_str(), 28, 42);
 
     Canvas.setTextSize(TEXT_MEDIUM);
     Canvas.setTextColor(TEXT_COLOR); // White
@@ -1127,6 +1135,7 @@ void CardputerView::drawUsbKeyboardScreen(const std::string& typedText, char las
         Canvas.drawString("[EN]", 28, curY);
     }
 
+    Canvas.setTextDatum(oldDatum);
     pushCanvas();
 }
 
