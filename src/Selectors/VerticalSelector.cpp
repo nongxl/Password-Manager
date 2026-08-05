@@ -83,6 +83,23 @@ int VerticalSelector::select(
             inactivityManager.reset();
         }
 
+        // 1. Priority Interception: If composing Pinyin, forward all typing/editing keys strictly to IME
+        if (searchBar && ime.active() && ime.composing()) {
+            if (key == KEY_DEL || key == KEY_OK || key == ' ' || (key >= '1' && key <= '9') || (key >= 'a' && key <= 'z') || (key >= 'A' && key <= 'Z')) {
+                String committed = "";
+                bool used = ime.handleKey(key, committed);
+                if (used) {
+                    if (committed.length() > 0) {
+                        searchQuery += committed.c_str();
+                        filteredOptions = filterOptions(options, searchQuery);
+                        currentIndex = 0;
+                    }
+                    lastIndex = -1; // force refresh
+                    continue;
+                }
+            }
+        }
+
         // Toggle input method (Ctrl key press)
         if (key == KEY_IME_TOGGLE) {
             ime.toggle();
@@ -98,26 +115,21 @@ int VerticalSelector::select(
             }
         }
 
-        // Handle Backspace for text search
+        // Handle Backspace for text search (non-composing)
         if (key == KEY_DEL) {
             if (searchBar) {
-                if (ime.active() && ime.composing()) {
-                    String committed;
-                    ime.handleKey(key, committed); // delete拼音
+                if (!searchQuery.empty()) {
+                    popBackUtf8(searchQuery);
+                    filteredOptions = filterOptions(options, searchQuery);
+                    currentIndex = 0;
                 } else {
-                    if (!searchQuery.empty()) {
-                        popBackUtf8(searchQuery);
-                        filteredOptions = filterOptions(options, searchQuery);
-                        currentIndex = 0;
-                    } else {
-                        filteredOptions = options;
-                    }
+                    filteredOptions = options;
                 }
             }
             continue;
         }
 
-        // Handle Chinese input keys
+        // Handle Chinese input keys starting a new composition (non-composing)
         if (searchBar && ime.active()) {
             String committed = "";
             bool used = ime.handleKey(key, committed);
@@ -269,6 +281,27 @@ int VerticalSelector::selectWithEntries(const std::string& title, const std::vec
             inactivityManager.reset();
         }
 
+        // 1. Priority Interception: If composing Pinyin, forward all typing/editing keys strictly to IME
+        if (ime.active() && ime.composing()) {
+            if (key == KEY_DEL || key == KEY_OK || key == ' ' || (key >= '1' && key <= '9') || (key >= 'a' && key <= 'z') || (key >= 'A' && key <= 'Z')) {
+                String committed = "";
+                bool used = ime.handleKey(key, committed);
+                if (used) {
+                    if (committed.length() > 0) {
+                        if (!isSearching) {
+                            isSearching = true;
+                            searchQuery.clear();
+                        }
+                        searchQuery += committed.c_str();
+                        currentSearchQuery = searchQuery;
+                        goto do_filter;
+                    }
+                    lastIndex = -1; // force refresh
+                    continue;
+                }
+            }
+        }
+
         // Toggle input method (Ctrl key press)
         if (key == KEY_IME_TOGGLE) {
             ime.toggle();
@@ -305,18 +338,14 @@ int VerticalSelector::selectWithEntries(const std::string& title, const std::vec
                 return -1;
             }
         } else if (key == KEY_DEL) {
-            if (ime.active() && ime.composing()) {
-                String committed;
-                ime.handleKey(key, committed);
-                lastIndex = -1; // force display redraw to show updated composition after delete
-            } else {
-                if (isSearching && !searchQuery.empty()) {
-                    popBackUtf8(searchQuery);
-                    currentSearchQuery = searchQuery;
-                    goto do_filter;
-                }
+            // Handle Backspace for text search (non-composing)
+            if (isSearching && !searchQuery.empty()) {
+                popBackUtf8(searchQuery);
+                currentSearchQuery = searchQuery;
+                goto do_filter;
             }
         } else if (ime.active()) {
+            // Handle Chinese input keys starting a new composition (non-composing)
             String committed = "";
             bool used = ime.handleKey(key, committed);
             if (used) {
