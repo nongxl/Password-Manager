@@ -101,7 +101,7 @@ public:
                 {"type", "发送"},
                 {"Keyboard", "键盘"},
                 {"Ctrl: Switch IME. GO: Exit", "按Ctrl切输入法，按GO键退出"},
-                {"Typed & Sent:", "已输入并发送："},
+                {"Typed & Sent:", "发送内容："},
                 {"ESC to exit, Ctrl to switch IME", "按ESC退出，按Ctrl切换输入法"},
                 {"Field updated", "字段已更新"},
                 {"No passwords to delete", "没有可删除的密码"},
