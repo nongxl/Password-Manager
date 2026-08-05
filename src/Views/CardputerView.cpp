@@ -1076,10 +1076,10 @@ void CardputerView::drawUsbKeyboardScreen(const std::string& typedText, char las
     // 2. Clear client area (from Y=30 to Y=135)
     Canvas.fillRect(0, 30, Canvas.width(), Canvas.height() - 30, BACKGROUND_COLOR);
 
-    // 3. Typed text preview (Upper area, shifted to X=52, Y=42 and Y=55)
+    // 3. Typed text preview (Upper area, shifted to X=36, Y=42 and Y=55)
     Canvas.setTextSize(TEXT_SMALL);
     Canvas.setTextColor(0x7BEF); // Gray
-    Canvas.drawString(I18n::tr("Typed & Sent:").c_str(), 52, 42);
+    Canvas.drawString(I18n::tr("Typed & Sent:").c_str(), 36, 42);
 
     Canvas.setTextSize(TEXT_MEDIUM);
     Canvas.setTextColor(TEXT_COLOR); // White
@@ -1092,24 +1092,24 @@ void CardputerView::drawUsbKeyboardScreen(const std::string& typedText, char las
         }
         dispText = "..." + dispText.substr(start);
     }
-    Canvas.drawString(dispText.c_str(), 52, 55);
+    Canvas.drawString(dispText.c_str(), 36, 55);
 
-    // 4. IME status & composition (Lower area, shifted to X=52, Y=92 and Y=112)
+    // 4. IME status & composition (Lower area, shifted to X=36, Y=92 and Y=112)
     IME& ime = IME::getInstance();
     int curY = 92;
     Canvas.setTextSize(TEXT_MEDIUM);
     if (ime.active()) {
         Canvas.setTextColor(PRIMARY_COLOR); 
-        Canvas.drawString("[拼]", 52, curY);
+        Canvas.drawString("[拼]", 36, curY);
 
         if (ime.composing()) {
             Canvas.setTextColor(PRIMARY_COLOR);
-            Canvas.drawString(("> " + std::string(ime.composition().c_str())).c_str(), 82, curY);
+            Canvas.drawString(("> " + std::string(ime.composition().c_str())).c_str(), 66, curY);
             
             // Draw candidates list (compact inline, dual-color, precise gap) (Y = 112)
             Canvas.setTextSize(TEXT_SMALL);
             auto &cands = ime.candidates();
-            int startX = 52;
+            int startX = 36;
             for (size_t i = 0; i < cands.size(); i++) {
                 // Draw digit (Gray)
                 Canvas.setTextColor(0x7BEF);
@@ -1119,12 +1119,12 @@ void CardputerView::drawUsbKeyboardScreen(const std::string& typedText, char las
                 Canvas.setTextColor(TEXT_COLOR);
                 Canvas.drawString(cands[i].c_str(), startX + 10, curY + 20);
                 
-                startX += 20; // 20px step to fit within 240px width with 52px left margin
+                startX += 22; // 22px step for perfect horizontal layout at 36px left margin
             }
         }
     } else {
         Canvas.setTextColor(0x7BEF); 
-        Canvas.drawString("[EN]", 52, curY);
+        Canvas.drawString("[EN]", 36, curY);
     }
 
     pushCanvas();
