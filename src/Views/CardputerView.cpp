@@ -146,6 +146,21 @@ void CardputerView::topBar(const std::string& title, bool submenu, bool searchBa
         Canvas.printf(valStr);
         Canvas.setFont(&fonts::efontCN_12); // 恢复中文字体
     }
+
+    // Draw IME status indicator (e.g., [拼] or [EN]) in topBar for lists and search screens
+    IME& ime = IME::getInstance();
+    int indicatorX = showBattery ? (Canvas.width() - 65) : (Canvas.width() - 32);
+    int indicatorY = marginY;
+    Canvas.setTextSize(TEXT_MEDIUM);
+    if (ime.active()) {
+        Canvas.setTextColor(PRIMARY_COLOR);
+        const char* indicator = (ime.scheme() == IME::WUBI) ? "[五]" : 
+                               (ime.scheme() == IME::PINYIN) ? "[拼]" : "[双]";
+        Canvas.drawString(indicator, indicatorX, indicatorY);
+    } else {
+        Canvas.setTextColor(0x7BEF); // Gray color
+        Canvas.drawString("[EN]", indicatorX, indicatorY);
+    }
 }
 
 void CardputerView::horizontalSelection(
@@ -264,24 +279,27 @@ void CardputerView::verticalSelection(
     const std::vector<std::string>& shortcuts,
     bool visibleMention) {
 
+    IME& ime = IME::getInstance();
+
     if (options.empty()) {
         clearMainView();
         Canvas.setTextSize(TEXT_BIG);
         Canvas.fillRoundRect(48, 59, 142, 36, DEFAULT_ROUND_RECT, RECT_COLOR_DARK);
         Canvas.drawRoundRect(48, 59, 142, 36, DEFAULT_ROUND_RECT, PRIMARY_COLOR);
         Canvas.drawCenterString(I18n::tr("No results").c_str(), 120, 70);
-        pushCanvas();
-        return;
-    }
-
-    if (!optionLabels.empty()) {
-        verticalSelectionWithLabelsAndShortcuts(options, selectedIndex, visibleRows, optionLabels, shortcuts, visibleMention);
+        
+        if (!(ime.active() && ime.composing())) {
+            pushCanvas();
+            return;
+        }
     } else {
-        verticalSelectionSimple(options, selectedIndex, visibleRows);
+        if (!optionLabels.empty()) {
+            verticalSelectionWithLabelsAndShortcuts(options, selectedIndex, visibleRows, optionLabels, shortcuts, visibleMention);
+        } else {
+            verticalSelectionSimple(options, selectedIndex, visibleRows);
+        }
     }
 
-    // Draw Chinese IME overlay in list views if active and composing
-    IME& ime = IME::getInstance();
     if (ime.active() && ime.composing()) {
         // Clear bottom client area from Y=92
         Canvas.fillRect(0, 92, Canvas.width(), Canvas.height() - 92, BACKGROUND_COLOR);
