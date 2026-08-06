@@ -15,7 +15,7 @@ void CardputerView::initialize() {
     Canvas.createSprite(240, 135);
     Canvas.setTextColor(TEXT_COLOR);
     Canvas.setTextDatum(middle_center);
-    Canvas.setFont(&fonts::efontCN_12);
+    Canvas.setFont(&fonts::efontCN_14);
 }
 
 void CardputerView::pushCanvas() {
@@ -164,10 +164,10 @@ void CardputerView::topBar(const std::string& title, bool submenu, bool searchBa
         snprintf(valStr, sizeof(valStr), "%d", level);
         int tw = Canvas.textWidth(valStr);
         int tx = bx + (batteryWidth - tw) / 2;
-        int ty = by + 2; // 8px高字体在11px高外框中居中定位
+        int ty = by + 5; // 8px高字体在11px高外框中居中定位
         Canvas.setCursor(tx, ty);
         Canvas.printf(valStr);
-        Canvas.setFont(&fonts::efontCN_12); // 恢复中文字体
+        Canvas.setFont(&fonts::efontCN_14); // 恢复中文字体
     }
 }
 
@@ -590,7 +590,7 @@ void CardputerView::stringPrompt(std::string label, std::string value, bool back
 
         Canvas.setTextColor(TEXT_COLOR);
         Canvas.setTextSize(TEXT_MEDIUM);
-        Canvas.setCursor(xPos+5, 100); // Centered text, adjusted Y from 106 to 100
+        Canvas.setCursor(xPos+5, 104); // Centered text, adjusted Y from 106 to 100
         Canvas.printf("OK");
     }
 
