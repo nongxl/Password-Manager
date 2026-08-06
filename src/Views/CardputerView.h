@@ -22,12 +22,12 @@
 
 // TEXT SIZE
 #define TEXT_BIG 2
-#define TEXT_LARGE 1.9
-#define TEXT_WIDE 1.4
-#define TEXT_MEDIUM_LARGE 1.2
-#define TEXT_MEDIUM 1.1
+#define TEXT_LARGE 1.0
+#define TEXT_WIDE 1.0
+#define TEXT_MEDIUM_LARGE 1.0
+#define TEXT_MEDIUM 1.0
 #define TEXT_SMALL 1.0
-#define TEXT_TINY 0.9
+#define TEXT_TINY 1.0
 
 namespace views {
 
