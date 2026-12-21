@@ -1,6 +1,7 @@
 #include "UtilityController.h"
 #include <Services/I18nService.h>
 #include <Services/IME/IME.h>
+#include <Views/ThemeStyle.h>
 #include <M5Cardputer.h>
 
 UtilityController::UtilityController(IView& display,
@@ -113,11 +114,15 @@ void UtilityController::handleLoadNvs() {
             globalState.setInactivityLockTimeout(lockTimeout);
         }
     }
-    // Theme Color
-    std::string savedThemeColor = nvsService.getString(globalState.getNvsThemeColor());
-    if (!savedThemeColor.empty()) {
-        uint16_t color = std::stoul(savedThemeColor, nullptr, 16);
-        globalState.setThemePrimaryColor(color);
+    // Theme
+    std::string savedTheme = nvsService.getString(globalState.getNvsTheme());
+    if (!savedTheme.empty()) {
+        ThemeEnum t = ThemeEnumMapper::fromKey(savedTheme);
+        globalState.setSelectedTheme(t);
+        globalState.setThemePrimaryColor(views::ThemeStyle::getPalette(t).primary);
+    } else {
+        ThemeEnum t = globalState.getSelectedTheme();
+        globalState.setThemePrimaryColor(views::ThemeStyle::getPalette(t).primary);
     }
 
     // Language
@@ -131,16 +136,18 @@ bool UtilityController::handleGeneralSettings() {
     std::vector<std::string> timeLabels = timeTransformer.getAllTimeLabels();
     std::vector<uint32_t> timeValues = timeTransformer.getAllTimeValues();
     std::vector<std::string> brightnessValues = {"20", "60", "100", "140", "160", "200", "240"};
-    std::vector<std::string> themeNames = {"Orange", "Cyan", "Green", "Purple", "Red"};
-    std::vector<uint16_t> themeColors = {0xfc20, 0x07ff, 0x07e0, 0x981f, 0xf800};
+    std::vector<ThemeEnum> themes = ThemeEnumMapper::getAllThemes();
     std::vector<std::string> languageOptions = {"English", "Chinese"};
     auto layouts = KeyboardLayoutMapper::getAllLayoutNames();
 
-    std::vector<std::string> settingLabels = {
-        I18n::tr(" Keyboard "), I18n::tr("Brightness"), I18n::tr("Theme Color"),
-        I18n::tr(" Language "), I18n::tr("Screen off"), I18n::tr("Vault lock"),
-        I18n::tr("  About   ")
+    auto buildSettingLabels = []() {
+        return std::vector<std::string>{
+            I18n::tr(" Keyboard "), I18n::tr("Brightness"), I18n::tr("Theme"),
+            I18n::tr(" Language "), I18n::tr("Screen off"), I18n::tr("Vault lock"),
+            I18n::tr("  About   ")
+        };
     };
+    std::vector<std::string> settingLabels = buildSettingLabels();
 
     // Current indices
     int layoutIdx = 2;
@@ -155,9 +162,9 @@ bool UtilityController::handleGeneralSettings() {
     }
 
     int themeIdx = 0;
-    uint16_t curColor = globalState.getThemePrimaryColor();
-    for (size_t i = 0; i < themeColors.size(); ++i) {
-        if (themeColors[i] == curColor) { themeIdx = i; break; }
+    ThemeEnum curTheme = globalState.getSelectedTheme();
+    for (size_t i = 0; i < themes.size(); ++i) {
+        if (themes[i] == curTheme) { themeIdx = i; break; }
     }
 
     int langIdx = 0;
@@ -188,7 +195,7 @@ bool UtilityController::handleGeneralSettings() {
         std::vector<std::string> currentValues = {
             layouts[layoutIdx],
             brightnessValues[brightnessIdx],
-            themeNames[themeIdx],
+            I18n::tr(ThemeEnumMapper::toDisplayNameKey(themes[themeIdx])),
             languageOptions[langIdx],
             timeLabels[screenOffIdx],
             timeLabels[lockCloseIdx] + " ",
@@ -237,18 +244,18 @@ bool UtilityController::handleGeneralSettings() {
                 nvsService.saveString(globalState.getNvsScreenBrightness(), brightnessValues[brightnessIdx]);
                 display.setBrightness(br);
 
-            } else if (selectedRow == 2) { // Theme Color
-                themeIdx = (themeIdx + dir + (int)themeColors.size()) % (int)themeColors.size();
-                uint16_t chosenColor = themeColors[themeIdx];
-                globalState.setThemePrimaryColor(chosenColor);
-                char hexBuf[16];
-                snprintf(hexBuf, sizeof(hexBuf), "0x%04X", chosenColor);
-                nvsService.saveString(globalState.getNvsThemeColor(), std::string(hexBuf));
+            } else if (selectedRow == 2) { // Theme
+                themeIdx = (themeIdx + dir + (int)themes.size()) % (int)themes.size();
+                ThemeEnum chosenTheme = themes[themeIdx];
+                globalState.setSelectedTheme(chosenTheme);
+                globalState.setThemePrimaryColor(views::ThemeStyle::getPalette(chosenTheme).primary);
+                nvsService.saveString(globalState.getNvsTheme(), ThemeEnumMapper::toKey(chosenTheme));
 
             } else if (selectedRow == 3) { // Language
                 langIdx = (langIdx + dir + (int)languageOptions.size()) % (int)languageOptions.size();
                 globalState.setSelectedLanguage(languageOptions[langIdx]);
                 nvsService.saveString(globalState.getNvsLanguage(), languageOptions[langIdx]);
+                settingLabels = buildSettingLabels();
 
             } else if (selectedRow == 4) { // Screen off
                 screenOffIdx = (screenOffIdx + dir + (int)timeValues.size()) % (int)timeValues.size();

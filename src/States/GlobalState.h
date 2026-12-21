@@ -3,6 +3,7 @@
 
 #include <cstdint>
 #include <string>
+#include <Enums/ThemeEnum.h>
 
 class GlobalState {
 private:
@@ -32,6 +33,7 @@ private:
     std::string nvsInactivityScreenTimeout = "screenOffTime";
     std::string nvsInactivityLockTimeout = "vaultLockTime";
     std::string nvsThemeColor = "themeColor";
+    std::string nvsTheme = "appTheme";
     std::string nvsLanguage = "appLanguage";
     std::string nvsVaultData = "vaultData";
     std::string nvsVaultName = "vaultName";
@@ -39,7 +41,8 @@ private:
     // User config
     std::string selectedKeyboardLayout = "";
     uint8_t selectedScreenBrightness = 140;
-    uint16_t themePrimaryColor = 0xfc20; // Default Orange/Yellow
+    uint16_t themePrimaryColor = 0xFAA0; // Default ColdWallet Orange
+    ThemeEnum selectedTheme = ThemeEnum::ColdWallet;
     std::string selectedLanguage = "English";
     std::string defaultVaultPath = "/vaults";
 
@@ -114,6 +117,7 @@ public:
     const std::string& getNvsInactivityScreenTimeout() const { return nvsInactivityScreenTimeout; }
     const std::string& getNvsInactivityLockTimeout() const { return nvsInactivityLockTimeout; }
     const std::string& getNvsThemeColor() const { return nvsThemeColor; }
+    const std::string& getNvsTheme() const { return nvsTheme; }
     const std::string& getNvsLanguage() const { return nvsLanguage; }
     const std::string& getNvsVaultData() const { return nvsVaultData; }
     const std::string& getNvsVaultName() const { return nvsVaultName; }
@@ -122,6 +126,7 @@ public:
     const std::string& getSelectedKeyboardLayout() const { return selectedKeyboardLayout; }
     const uint8_t getSelectedScreenBrightness() const { return selectedScreenBrightness; }
     uint16_t getThemePrimaryColor() const { return themePrimaryColor; }
+    ThemeEnum getSelectedTheme() const { return selectedTheme; }
     const std::string& getSelectedLanguage() const { return selectedLanguage; }
     const std::string& getDefaultVaultPath() const { return defaultVaultPath; }
 
@@ -137,6 +142,7 @@ public:
     void setSelectedKeyboardLayout(const std::string& key) { selectedKeyboardLayout = key; }
     void setSelectedScreenBrightness(uint8_t br) { selectedScreenBrightness = br; }
     void setThemePrimaryColor(uint16_t color) { themePrimaryColor = color; }
+    void setSelectedTheme(ThemeEnum theme) { selectedTheme = theme; }
     void setSelectedLanguage(const std::string& lang) { selectedLanguage = lang; }
     void setDefaultVaultPath(const std::string& p) { defaultVaultPath = p; }
 

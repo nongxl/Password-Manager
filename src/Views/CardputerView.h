@@ -7,6 +7,7 @@
 #include <M5Cardputer.h>
 #include <States/GlobalState.h>
 #include <Animations/LiltAnim.h>
+#include <Views/ThemeStyle.h>
 #include "IView.h"
 
 // SIZING
@@ -189,6 +190,8 @@ private:
     void stepClockAndAnimations();
 
     void drawHorizontalIconByName(const std::string& name, int ox, int sy);
+    ThemeIconKind resolveIconKind(const std::string& name);
+    void drawHorizontalCard(ThemeEnum theme, const std::string& name, int index, int total, int cardX, int cardY, int cardW, int cardH, bool isCenter);
     void horizontalSelectionWithIcons(
         const std::vector<std::string>& options,
         uint16_t selectedIndex,

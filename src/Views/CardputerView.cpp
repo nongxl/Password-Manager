@@ -209,10 +209,12 @@ CardputerView::CardputerView()
 void CardputerView::initialize() {
     Display = &M5Cardputer.Display;
     Display->setRotation(0);
-    Display->fillScreen(BACKGROUND_COLOR);
+    ThemeEnum theme = GlobalState::getInstance().getSelectedTheme();
+    const auto& pal = ThemeStyle::getPalette(theme);
+    Display->fillScreen(pal.bg);
 
     Canvas.createSprite(240, 135);
-    Canvas.setTextColor(TEXT_COLOR);
+    Canvas.setTextColor(pal.textOnBg);
     Canvas.setTextDatum(middle_center);
     Canvas.setFont(&fonts::efontCN_14);
     lastFrameMs_ = millis();
@@ -324,7 +326,8 @@ void CardputerView::playQuickFeedback(uint16_t durationMs) {
 }
 
 void CardputerView::renderFrame(bool push) {
-    Canvas.fillScreen(BACKGROUND_COLOR);
+    ThemeEnum theme = GlobalState::getInstance().getSelectedTheme();
+    ThemeStyle::drawBackground(Canvas, theme);
 
     switch (activeScreen_) {
         case ActiveScreen::Welcome:
@@ -362,9 +365,8 @@ void CardputerView::renderFrame(bool push) {
             break;
     }
 
-    bool hasTopBarContent = !topBarCache_.title.empty() || topBarCache_.submenu || topBarCache_.searchBar || topBarCache_.showBattery;
     if (topBarCache_.valid && activeScreen_ != ActiveScreen::Welcome &&
-        (activeScreen_ != ActiveScreen::HorizontalIcons || hasTopBarContent)) {
+        activeScreen_ != ActiveScreen::HorizontalIcons) {
         renderTopBar();
     }
 
@@ -389,16 +391,8 @@ void CardputerView::drawAnimatedCursor() {
     int ry = roundPx(cy);
     int rw = roundPx(cw);
     int rh = roundPx(ch);
-    if (rw < 2 || rh < 2) return;
-
-    int rad = DEFAULT_ROUND_RECT;
-    if (rad > rw / 2) rad = rw / 2;
-    if (rad > rh / 2) rad = rh / 2;
-    // Bold 2px theme-colored cursor
-    Canvas.drawRoundRect(rx, ry, rw, rh, rad, PRIMARY_COLOR);
-    if (rw > 4 && rh > 4) {
-        Canvas.drawRoundRect(rx + 1, ry + 1, rw - 2, rh - 2, rad > 0 ? rad - 1 : 0, PRIMARY_COLOR);
-    }
+    ThemeEnum theme = GlobalState::getInstance().getSelectedTheme();
+    ThemeStyle::drawCursor(Canvas, theme, rx, ry, rw, rh);
 }
 
 void CardputerView::welcome(uint8_t defaultBrightness) {
@@ -425,40 +419,41 @@ void CardputerView::welcome(uint8_t defaultBrightness) {
 }
 
 void CardputerView::renderWelcome() {
+    ThemeEnum theme = GlobalState::getInstance().getSelectedTheme();
+    const auto& pal = ThemeStyle::getPalette(theme);
     int ox = roundPx(screenOffsetX_.get());
     int oy = roundPx(screenOffsetY_.get());
 
-    // Box frame for about
-    Canvas.drawRoundRect(10 + ox, 10 + oy, Canvas.width() - 20, Canvas.height() - 20, DEFAULT_ROUND_RECT, PRIMARY_COLOR);
+    ThemeStyle::drawPanel(Canvas, theme, 10 + ox, 10 + oy, Canvas.width() - 20, Canvas.height() - 20, true, true);
 
     std::string title = "Password Manager";
-    Canvas.setTextColor(TEXT_COLOR);
+    Canvas.setTextColor(pal.textOnCard);
     Canvas.setTextSize(2);
-    Canvas.setCursor(getCenterOffset(title) + ox, 25 + oy + roundPx(rowOffsets_[0].get()));
+    Canvas.setCursor(getCenterOffset(title) + ox, 28 + oy + roundPx(rowOffsets_[0].get()));
     Canvas.printf(title.c_str());
 
     Canvas.setTextSize(1.2);
-    Canvas.setTextColor(PRIMARY_COLOR);
+    Canvas.setTextColor(theme == ThemeEnum::RetroPixel ? pal.accent2 : pal.primary);
 
     std::string text1 = "Original: geo-tp";
-    Canvas.setCursor(getCenterOffset(text1) + ox, 50 + oy + roundPx(rowOffsets_[1].get()));
+    Canvas.setCursor(getCenterOffset(text1) + ox, 52 + oy + roundPx(rowOffsets_[1].get()));
     Canvas.printf(text1.c_str());
 
     std::string text2 = "Fork: nongxl";
-    Canvas.setCursor(getCenterOffset(text2) + ox, 65 + oy + roundPx(rowOffsets_[2].get()));
+    Canvas.setCursor(getCenterOffset(text2) + ox, 67 + oy + roundPx(rowOffsets_[2].get()));
     Canvas.printf(text2.c_str());
 
     std::string text3 = "Version 1.0";
-    Canvas.setCursor(getCenterOffset(text3) + ox, 85 + oy + roundPx(rowOffsets_[3].get()));
-    Canvas.setTextColor(TEXT_COLOR);
+    Canvas.setCursor(getCenterOffset(text3) + ox, 86 + oy + roundPx(rowOffsets_[3].get()));
+    Canvas.setTextColor(pal.textMuted);
     Canvas.printf(text3.c_str());
 
     // Breathing pulse on "Press any key"
     float pulse = 0.5f + 0.5f * sinf(continuousTimer_ * 4.2f);
-    uint16_t promptColor = (pulse > 0.35f) ? PRIMARY_COLOR : TEXT_COLOR;
+    uint16_t promptColor = (pulse > 0.35f) ? (theme == ThemeEnum::RetroPixel ? pal.accent2 : pal.primary) : pal.textOnCard;
     Canvas.setTextColor(promptColor);
     std::string text4 = I18n::tr("Press any key");
-    Canvas.setCursor(getCenterOffset(text4) + ox, 110 + oy + roundPx(rowOffsets_[4].get() + (pulse - 0.5f) * 2.0f));
+    Canvas.setCursor(getCenterOffset(text4) + ox, 109 + oy + roundPx(rowOffsets_[4].get() + (pulse - 0.5f) * 2.0f));
     Canvas.setTextSize(1.4);
     Canvas.printf(text4.c_str());
     Canvas.setTextSize(TEXT_MEDIUM);
@@ -489,7 +484,18 @@ void CardputerView::topBar(const std::string& title, bool submenu, bool searchBa
 }
 
 void CardputerView::renderTopBar() {
+    ThemeEnum theme = GlobalState::getInstance().getSelectedTheme();
+    const auto& pal = ThemeStyle::getPalette(theme);
     clearTopBar();
+
+    if (theme == ThemeEnum::TacticalHud) {
+        Canvas.fillRect(0, 0, Canvas.width(), TOP_BAR_HEIGHT - 2, pal.surface);
+        ThemeStyle::drawHazardStripes(Canvas, Canvas.width() - 54, 4, 18, 6, pal.primary, pal.surface);
+    } else if (theme == ThemeEnum::RetroPixel) {
+        Canvas.fillRect(0, 0, Canvas.width(), TOP_BAR_HEIGHT - 2, pal.bg);
+    }
+    Canvas.drawFastHLine(0, TOP_BAR_HEIGHT - 2, Canvas.width(), pal.borderSubtle);
+
     uint8_t marginX = 4;
     uint8_t marginY = 14;
     int offsetX;
@@ -503,41 +509,43 @@ void CardputerView::renderTopBar() {
     }
 
     if (topBarCache_.searchBar) {
-        Canvas.setTextColor(TEXT_COLOR);
+        Canvas.setTextColor(pal.textOnBg);
 
-        int maxWidth = Canvas.width() - 80;
+        int indicatorX = topBarCache_.submenu ? 36 : 22;
+        int indicatorY = marginY;
+        int minTextX = topBarCache_.submenu ? 56 : 42;
+        int maxTextRight = Canvas.width() - 34;
+        int maxWidth = maxTextRight - minTextX;
+
         std::string searchQuery = topBarCache_.title.empty() ? I18n::tr("Type to search") : truncateStringToWidth(topBarCache_.title, maxWidth);
-        drawSearchIcon(Canvas.width() - 20, marginY - 2, 10, PRIMARY_COLOR);
+        drawSearchIcon(Canvas.width() - 20, marginY - 2, 10, pal.primary);
 
         int textWidth = Canvas.textWidth(searchQuery.c_str());
-        offsetX = (Canvas.width() - textWidth) / 2;
-        if (offsetX < 36) {
-            offsetX = 36;
+        offsetX = minTextX + (maxWidth - textWidth) / 2;
+        if (offsetX < minTextX) {
+            offsetX = minTextX;
         }
 
         Canvas.setCursor(offsetX + titleShift, marginY);
         Canvas.printf(searchQuery.c_str());
 
         IME& ime = IME::getInstance();
-        int indicatorX = offsetX - 28;
-        int indicatorY = marginY;
         Canvas.setTextSize(TEXT_MEDIUM);
         if (ime.active()) {
-            Canvas.setTextColor(PRIMARY_COLOR);
+            Canvas.setTextColor(pal.primary);
             const char* indicator = (ime.scheme() == IME::WUBI) ? "[五]" :
                                    (ime.scheme() == IME::PINYIN) ? "[拼]" : "[双]";
             Canvas.drawString(indicator, indicatorX, indicatorY);
-            // ChipSpring pop underline under active IME badge
             int barW = roundPx(20.0f * imeBadgePop_.get());
             if (barW > 1) {
-                Canvas.fillRect(indicatorX - barW / 2, indicatorY + 8, barW, 2, PRIMARY_COLOR);
+                Canvas.fillRect(indicatorX - barW / 2, indicatorY + 8, barW, 2, pal.primary);
             }
         } else {
-            Canvas.setTextColor(0x7BEF);
+            Canvas.setTextColor(pal.textMuted);
             Canvas.drawString("[EN]", indicatorX, indicatorY);
         }
     } else {
-        Canvas.setTextColor(TEXT_COLOR);
+        Canvas.setTextColor(pal.textOnBg);
         Canvas.setTextSize(TEXT_WIDE);
 
         int maxWidth = topBarCache_.submenu ? 190 : 220;
@@ -560,36 +568,9 @@ void CardputerView::renderTopBar() {
     }
 
     if (topBarCache_.showBattery) {
-        int batteryWidth = 24;
-        int batteryHeight = 11;
-        int bx = Canvas.width() - 5 - batteryWidth - 2;
-        int by = (TOP_BAR_HEIGHT - batteryHeight) / 2;
-
-        int level = getFilteredBatteryLevel();
-
-        uint16_t color;
-        if (level >= 60) {
-            color = 0x2E64;
-        } else if (level >= 20) {
-            color = 0xFDE0;
-        } else {
-            color = 0xF800;
-        }
-
-        Canvas.drawRoundRect(bx, by, batteryWidth, batteryHeight, 1, color);
-        Canvas.fillRoundRect(bx + batteryWidth, by + 3, 2, batteryHeight - 6, 1, color);
-
-        Canvas.setTextColor(color);
-        Canvas.setFont(&fonts::Font0);
-        Canvas.setTextSize(1.0);
-        char valStr[8];
-        snprintf(valStr, sizeof(valStr), "%d", level);
-        int tw = Canvas.textWidth(valStr);
-        int tx = bx + (batteryWidth - tw) / 2;
-        int ty = by + 5;
-        Canvas.setCursor(tx, ty);
-        Canvas.printf(valStr);
-        Canvas.setFont(&fonts::efontCN_14);
+        int bx = Canvas.width() - 5 - 24 - 2;
+        int by = (TOP_BAR_HEIGHT - 11) / 2;
+        ThemeStyle::drawBattery(Canvas, theme, bx, by, getFilteredBatteryLevel());
     }
 }
 
@@ -655,84 +636,213 @@ void CardputerView::horizontalSelectionWithIcons(
     uint16_t selectedIndex,
     const std::vector<std::string>& icons) {
     activeScreen_ = ActiveScreen::HorizontalIcons;
-    cursor_.moveTo(38.0f, 93.0f, static_cast<float>(Canvas.width() - 77), 35.0f);
+    cursor_.moveTo(38.0f, 24.0f, 164.0f, 88.0f);
+}
+
+ThemeIconKind CardputerView::resolveIconKind(const std::string& name) {
+    if (name == I18n::tr("Create Vault")) return ThemeIconKind::CreateVault;
+    if (name == I18n::tr("Open Vault"))   return ThemeIconKind::OpenVault;
+    if (name == I18n::tr("SD Vault") || name == I18n::tr("Export to SD")) return ThemeIconKind::SdCard;
+    if (name == I18n::tr("NVS Vault"))    return ThemeIconKind::NvsVault;
+    if (name == I18n::tr("Import CSV"))   return ThemeIconKind::ImportCsv;
+    if (name == I18n::tr("Keyboard"))     return ThemeIconKind::Keyboard;
+    if (name == I18n::tr("Settings"))     return ThemeIconKind::Settings;
+    if (name == I18n::tr("New Password")) return ThemeIconKind::NewPassword;
+    if (name == I18n::tr("Del Password")) return ThemeIconKind::DelPassword;
+    return ThemeIconKind::MyPasswords;
 }
 
 void CardputerView::drawHorizontalIconByName(const std::string& name, int ox, int sy) {
-    if (name == I18n::tr("Create Vault")) {
-        drawFileIcon(92 + ox, 10 + sy);
-    } else if (name == I18n::tr("Open Vault")) {
-        drawVaultIcon(86 + ox, 10 + sy);
-    } else if (name == I18n::tr("SD Vault") || name == I18n::tr("Export to SD")) {
-        drawSdCardIcon(90 + ox, 10 + sy);
-    } else if (name == I18n::tr("NVS Vault")) {
-        drawNvsIcon(86 + ox, 10 + sy);
-    } else if (name == I18n::tr("Import CSV")) {
-        drawCsvImportIcon(90 + ox, 10 + sy);
-    } else if (name == I18n::tr("Keyboard")) {
-        drawKeyboardIcon(90 + ox, 10 + sy);
-    } else if (name == I18n::tr("Settings")) {
-        drawSettingsIcon(80 + ox, 5 + sy);
-    } else if (name == I18n::tr("New Password")) {
-        drawPlusIcon(120 + ox, 47 + sy);
-    } else if (name == I18n::tr("Del Password")) {
-        drawMinusIcon(120 + ox, 47 + sy);
-    } else if (name == I18n::tr("My Passwords")) {
-        drawLockIcon(120 + ox, 78 + sy);
+    ThemeEnum theme = GlobalState::getInstance().getSelectedTheme();
+    ThemeStyle::drawIcon(Canvas, theme, resolveIconKind(name), 120 + ox, 52 + sy);
+}
+
+void CardputerView::drawHorizontalCard(ThemeEnum theme, const std::string& name, int index, int total,
+                                       int cardX, int cardY, int cardW, int cardH, bool isCenter) {
+    const auto& pal = ThemeStyle::getPalette(theme);
+    ThemeStyle::drawPanel(Canvas, theme, cardX, cardY, cardW, cardH, isCenter, isCenter);
+
+    char numBuf[12];
+    snprintf(numBuf, sizeof(numBuf), "%02d", index + 1);
+    auto oldDatum = Canvas.getTextDatum();
+
+    if (!isCenter) {
+        // Side peek card: compact number & short title
+        Canvas.setClipRect(cardX + 3, cardY + 3, cardW - 6, cardH - 6);
+        Canvas.setFont(&fonts::Font0);
+        Canvas.setTextSize(1.0);
+        Canvas.setTextColor(pal.textMuted);
+        Canvas.setTextDatum(middle_center);
+        Canvas.drawString(numBuf, cardX + cardW / 2, cardY + cardH / 2 - 8);
+        Canvas.setFont(&fonts::efontCN_14);
+        Canvas.drawString(truncateStringToWidth(name, cardW - 8).c_str(), cardX + cardW / 2, cardY + cardH / 2 + 8);
+        Canvas.setTextDatum(oldDatum);
+        Canvas.clearClipRect();
+        return;
     }
+
+    Canvas.setClipRect(cardX + 4, cardY + 4, cardW - 8, cardH - 8);
+    int midX = cardX + cardW / 2;
+    ThemeIconKind iconKind = resolveIconKind(name);
+
+    uint16_t prefixColor = pal.primary;
+    uint16_t titleColor = pal.textOnCard;
+    if (theme == ThemeEnum::CrtTerminal) {
+        prefixColor = pal.borderSubtle;
+        titleColor = pal.primary;
+    } else if (theme == ThemeEnum::RetroPixel) {
+        prefixColor = pal.accent2;
+    }
+
+    std::string prefix = std::string(numBuf) + " / ";
+    Canvas.setTextDatum(top_left);
+    Canvas.setTextSize(1.0);
+    Canvas.setTextColor(prefixColor);
+    Canvas.drawString(prefix.c_str(), cardX + 10, cardY + 10);
+
+    int prefixW = Canvas.textWidth(prefix.c_str());
+    std::string title = truncateStringToWidth(name, cardW - 20 - prefixW);
+    Canvas.setTextColor(titleColor);
+    Canvas.drawString(title.c_str(), cardX + 10 + prefixW, cardY + 10);
+
+    ThemeStyle::drawIcon(Canvas, theme, iconKind, midX, cardY + 56);
+
+    Canvas.setTextDatum(oldDatum);
+    Canvas.clearClipRect();
 }
 
 void CardputerView::renderHorizontalWithIcons() {
     if (horizCache_.options.empty()) return;
+    ThemeEnum theme = GlobalState::getInstance().getSelectedTheme();
+    const auto& pal = ThemeStyle::getPalette(theme);
     const auto& options = horizCache_.options;
-    uint16_t selectedIndex = horizCache_.selectedIndex;
+    int count = static_cast<int>(options.size());
+    int sel = static_cast<int>(horizCache_.selectedIndex);
 
     int sx = roundPx(screenOffsetX_.get());
     int sy = roundPx(screenOffsetY_.get());
-    float cxF = cardOffsetX_.get();
-    int cx = roundPx(cxF);
-    int oxIn = sx + cx;
-
-    // Exiting item slides out in opposite direction while incoming slides in
-    if (horizCache_.hasExiting && horizCache_.slideDir != 0 && !cardOffsetX_.settled() &&
-        horizCache_.prevSelectedIndex < options.size()) {
-        int oxOut = sx + cx - horizCache_.slideDir * 240;
-        drawHorizontalIconByName(options[horizCache_.prevSelectedIndex], oxOut, sy);
-    }
-
-    drawHorizontalIconByName(options[selectedIndex], oxIn, sy);
-
-    // Name box background (border is rendered by lilt::Cursor)
-    Canvas.fillRoundRect(38 + sx, 93 + sy, Canvas.width() - 77, 35, DEFAULT_ROUND_RECT, RECT_COLOR_DARK);
-
-    // Clip name text strictly inside the name box so sliding text never flashes at screen edges
-    Canvas.setClipRect(40 + sx, 94 + sy, Canvas.width() - 81, 33);
+    int cx = roundPx(cardOffsetX_.get());
     auto oldDatum = Canvas.getTextDatum();
-    Canvas.setTextDatum(middle_center);
-    Canvas.setTextSize(TEXT_BIG);
-    Canvas.setTextColor(TEXT_COLOR);
+
+    // 1. Unified 21px themed header bar (y = 0..20)
+    int topY = sy;
+    if (theme == ThemeEnum::TacticalHud) {
+        Canvas.fillRect(0, topY, Canvas.width(), 20, pal.surface);
+        ThemeStyle::drawHazardStripes(Canvas, 136, topY + 5, 32, 8, pal.primary, pal.surface);
+    } else if (theme == ThemeEnum::RetroPixel) {
+        Canvas.fillRect(0, topY, Canvas.width(), 20, pal.bg);
+    }
+    Canvas.drawFastHLine(0, topY + 20, Canvas.width(), pal.borderSubtle);
+
+    std::string headerText = topBarCache_.title;
+    if (headerText.empty()) {
+        switch (theme) {
+            case ThemeEnum::ColdWallet:  headerText = "VAULT // AES-256"; break;
+            case ThemeEnum::CrtTerminal: headerText = "[SYS: VAULT_V1]"; break;
+            case ThemeEnum::RetroPixel:  headerText = "VAULT"; break;
+            case ThemeEnum::TacticalHud: headerText = "CONFIDENTIAL"; break;
+        }
+    }
+
+    Canvas.setFont(&fonts::Font0);
+    Canvas.setTextSize(1.0);
+    if (theme == ThemeEnum::RetroPixel) {
+        Canvas.setTextDatum(middle_center);
+        Canvas.setTextColor(pal.primary);
+        Canvas.drawString(("* " + headerText + " *").c_str(), 120 + sx, topY + 10);
+    } else {
+        Canvas.setTextDatum(middle_left);
+        Canvas.setTextColor(theme == ThemeEnum::CrtTerminal ? pal.primary : pal.textMuted);
+        Canvas.drawString(headerText.c_str(), 8 + sx, topY + 10);
+    }
+    Canvas.setFont(&fonts::efontCN_14);
+
+    // Top-right battery + lock status
+    bool isLocked = GlobalState::getInstance().getVaultIsLocked();
+    ThemeStyle::drawBattery(Canvas, theme, Canvas.width() - 40 + sx, topY + 4, getFilteredBatteryLevel());
+    ThemeStyle::drawMiniLock(Canvas, theme, Canvas.width() - 13 + sx, topY + 5, isLocked);
+
+    // 2. Carousel area (y = 24..112)
+    const int cardY = 24 + sy;
+    const int cardW = 164;
+    const int cardH = 88;
+    const int centerX = 38;
+    const int sideW = 30;
+    const int sideH = 68;
+    const int sideY = cardY + (cardH - sideH) / 2;
+
+    Canvas.setClipRect(0, 22, Canvas.width(), 92);
+
+    int prevIdx = (sel - 1 + count) % count;
+    int nextIdx = (sel + 1) % count;
+
+    if (count > 1) {
+        drawHorizontalCard(theme, options[prevIdx], prevIdx, count, 2 + sx + cx / 4, sideY, sideW, sideH, false);
+        drawHorizontalCard(theme, options[nextIdx], nextIdx, count, Canvas.width() - sideW - 2 + sx + cx / 4, sideY, sideW, sideH, false);
+    }
+
+    // Exiting card slides out during transition
     if (horizCache_.hasExiting && horizCache_.slideDir != 0 && !cardOffsetX_.settled() &&
         horizCache_.prevSelectedIndex < options.size()) {
-        int oxOut = sx + cx - horizCache_.slideDir * 240;
-        Canvas.drawString(options[horizCache_.prevSelectedIndex].c_str(), 120 + oxOut, 110 + sy);
+        int outX = centerX + sx + cx - horizCache_.slideDir * 240;
+        drawHorizontalCard(theme, options[horizCache_.prevSelectedIndex],
+                           static_cast<int>(horizCache_.prevSelectedIndex), count, outX, cardY, cardW, cardH, true);
     }
-    Canvas.drawString(options[selectedIndex].c_str(), 120 + oxIn, 110 + sy);
-    Canvas.setTextDatum(oldDatum);
+
+    // Main center hero card
+    drawHorizontalCard(theme, options[sel], sel, count, centerX + sx + cx, cardY, cardW, cardH, true);
+
+    // Side navigation arrows for RetroPixel & TacticalHud
+    if (count > 1 && (theme == ThemeEnum::RetroPixel || theme == ThemeEnum::TacticalHud)) {
+        uint16_t arrowCol = (theme == ThemeEnum::RetroPixel) ? pal.primary : pal.textOnBg;
+        Canvas.fillTriangle(26 + sx, 68 + sy, 33 + sx, 62 + sy, 33 + sx, 74 + sy, arrowCol);
+        Canvas.fillTriangle(214 + sx, 68 + sy, 207 + sx, 62 + sy, 207 + sx, 74 + sy, arrowCol);
+    }
+
     Canvas.clearClipRect();
 
-    // Page indicator pills at bottom
-    int count = static_cast<int>(options.size());
-    if (count > 1) {
-        int totalW = count * 10 - 4;
-        int startX = (Canvas.width() - totalW) / 2 + sx;
-        int py = 131 + sy;
-        for (int i = 0; i < count; ++i) {
-            Canvas.fillRoundRect(startX + i * 10, py, 6, 2, 1, RECT_COLOR_DARK);
-        }
-        Canvas.fillRoundRect(roundPx(chipIndicatorX_.get()) + sx, py, 6, 2, 1, PRIMARY_COLOR);
+    // 3. Footer hint + themed page indicator (y = 116..134)
+    int footY = 124 + sy;
+    Canvas.setFont(&fonts::Font0);
+    Canvas.setTextSize(1.0);
+    Canvas.setTextDatum(middle_left);
+    Canvas.setTextColor(theme == ThemeEnum::CrtTerminal ? pal.borderSubtle : pal.textMuted);
+    if (theme == ThemeEnum::CrtTerminal) {
+        Canvas.drawString("< PREV  [ENTER] OPEN  NEXT >", 6 + sx, footY);
+    } else if (theme == ThemeEnum::TacticalHud) {
+        Canvas.drawString("< SEL >  [ENTER] ACCESS", 6 + sx, footY);
+    } else {
+        Canvas.drawString("</>:NAV  [OK]:OPEN", 8 + sx, footY);
     }
 
-    Canvas.setTextColor(PRIMARY_COLOR);
+    if (count > 1) {
+        int indStartX = Canvas.width() - (count * 10 + 26) + sx;
+        if (theme == ThemeEnum::CrtTerminal || theme == ThemeEnum::TacticalHud) {
+            for (int i = 0; i < count; ++i) {
+                uint16_t c = (i == sel) ? (theme == ThemeEnum::TacticalHud ? pal.accent2 : pal.primary) : pal.borderSubtle;
+                Canvas.fillRect(indStartX + i * 8, footY - 3, 6, 6, c);
+            }
+            char pageStr[12];
+            snprintf(pageStr, sizeof(pageStr), "%d/%d", sel + 1, count);
+            Canvas.setTextDatum(middle_right);
+            Canvas.setTextColor(pal.textOnBg);
+            Canvas.drawString(pageStr, Canvas.width() - 6 + sx, footY);
+        } else {
+            for (int i = 0; i < count; ++i) {
+                uint16_t dotCol = (i == sel) ? pal.primary : pal.borderSubtle;
+                Canvas.fillCircle(indStartX + i * 9 + 3, footY, 2, dotCol);
+            }
+            char pageStr[12];
+            snprintf(pageStr, sizeof(pageStr), "%d/%d", sel + 1, count);
+            Canvas.setTextDatum(middle_right);
+            Canvas.setTextColor(pal.textOnBg);
+            Canvas.drawString(pageStr, Canvas.width() - 6 + sx, footY);
+        }
+    }
+
+    Canvas.setFont(&fonts::efontCN_14);
+    Canvas.setTextDatum(oldDatum);
+    Canvas.setTextColor(pal.textOnBg);
     Canvas.setTextSize(TEXT_MEDIUM);
 }
 
@@ -747,40 +857,39 @@ void CardputerView::horizontalSelectionWithoutIcons(
 
 void CardputerView::renderHorizontalWithoutIcons() {
     if (horizCache_.options.empty()) return;
+    ThemeEnum theme = GlobalState::getInstance().getSelectedTheme();
+    const auto& pal = ThemeStyle::getPalette(theme);
     int sx = roundPx(screenOffsetX_.get());
     int sy = roundPx(screenOffsetY_.get());
     int cx = roundPx(cardOffsetX_.get());
 
     Canvas.setClipRect(0, TOP_BAR_HEIGHT - 5, Canvas.width(), Canvas.height() - (TOP_BAR_HEIGHT - 5));
 
-    // Box frame
-    Canvas.drawRoundRect(10 + sx, 35 + sy, Canvas.width() - 20, 90, DEFAULT_ROUND_RECT, PRIMARY_COLOR);
+    ThemeStyle::drawPanel(Canvas, theme, 10 + sx, 35 + sy, Canvas.width() - 20, 90, false, false);
 
-    // Infos
     Canvas.setTextSize(TEXT_WIDE);
-    Canvas.setTextColor(PRIMARY_COLOR);
+    Canvas.setTextColor(theme == ThemeEnum::RetroPixel ? pal.accent2 : pal.primary);
     Canvas.setCursor(getCenterOffset(horizCache_.description1) + sx, 48 + sy);
     Canvas.printf(horizCache_.description1.c_str());
+    Canvas.setTextColor(pal.textMuted);
     Canvas.setCursor(getCenterOffset(horizCache_.description2) + sx, 113 + sy);
     Canvas.printf(horizCache_.description2.c_str());
 
-    // Name box background
-    Canvas.fillRoundRect(40 + sx, 63 + sy, Canvas.width() - 80, 35, DEFAULT_ROUND_RECT, RECT_COLOR_DARK);
+    ThemeStyle::drawListRow(Canvas, theme, 40 + sx, 63 + sy, Canvas.width() - 80, 35, true);
 
-    // Name
     Canvas.setTextSize(TEXT_WIDE);
-    Canvas.setTextColor(TEXT_COLOR);
+    Canvas.setTextColor(pal.textOnPrimary);
     Canvas.setCursor(getCenterOffset(horizCache_.options[horizCache_.selectedIndex]) + sx + cx, 80 + sy);
     Canvas.printf(horizCache_.options[horizCache_.selectedIndex].c_str());
 
-    // Arrows for navigation
+    Canvas.setTextColor(pal.textOnCard);
     Canvas.setCursor(20 + sx, 78 + sy);
     Canvas.printf("<");
     Canvas.setCursor(Canvas.width() - 27 + sx, 78 + sy);
     Canvas.printf(">");
 
     Canvas.clearClipRect();
-    Canvas.setTextColor(PRIMARY_COLOR);
+    Canvas.setTextColor(pal.textOnBg);
     Canvas.setTextSize(TEXT_MEDIUM);
 }
 
@@ -914,13 +1023,15 @@ void CardputerView::verticalSelectionSimple(
 }
 
 void CardputerView::renderVerticalSimple() {
+    ThemeEnum theme = GlobalState::getInstance().getSelectedTheme();
+    const auto& pal = ThemeStyle::getPalette(theme);
     int sx = roundPx(screenOffsetX_.get());
     int sy = roundPx(screenOffsetY_.get());
 
     if (vertCache_.options.empty()) {
         Canvas.setTextSize(TEXT_BIG);
-        Canvas.fillRoundRect(48 + sx, 59 + sy, 142, 36, DEFAULT_ROUND_RECT, RECT_COLOR_DARK);
-        Canvas.drawRoundRect(48 + sx, 59 + sy, 142, 36, DEFAULT_ROUND_RECT, PRIMARY_COLOR);
+        ThemeStyle::drawPanel(Canvas, theme, 48 + sx, 59 + sy, 142, 36, true, false);
+        Canvas.setTextColor(pal.textOnCard);
         Canvas.drawCenterString(I18n::tr("No results").c_str(), 120 + sx, 70 + sy);
         Canvas.setTextSize(TEXT_MEDIUM);
         renderImeOverlay(92, 12, 22, 20);
@@ -939,8 +1050,6 @@ void CardputerView::renderVerticalSimple() {
         const int headerH = 14;
         const int rowStep = 25;
 
-        // Dynamically adjust startRow so selectedIndex always fits completely inside the screen
-        // even when one or more section header rows are visible above it.
         if (vertCache_.selectedIndex < startRow) {
             startRow = vertCache_.selectedIndex;
         }
@@ -967,18 +1076,17 @@ void CardputerView::renderVerticalSimple() {
             char curLetter = getInitialLetter(vertCache_.options[index]);
             bool isSectionStart = (index == 0 || curLetter != getInitialLetter(vertCache_.options[index - 1]));
 
-            // Draw standalone section letter header row (cursor automatically skips it)
             if (isSectionStart) {
                 if (curY + headerH > maxBottom) break;
                 char letterStr[2] = {curLetter, '\0'};
                 Canvas.setFont(&fonts::Font0);
                 Canvas.setTextSize(1.0);
-                Canvas.setTextColor(PRIMARY_COLOR);
+                Canvas.setTextColor(pal.primary);
                 auto oldDatum = Canvas.getTextDatum();
                 Canvas.setTextDatum(middle_left);
                 Canvas.drawString(letterStr, DEFAULT_MARGIN + 2 + sx, curY + 6);
                 Canvas.setTextDatum(oldDatum);
-                Canvas.drawFastHLine(DEFAULT_MARGIN + 14 + sx, curY + 6, rowW - 16, RECT_COLOR_DARK);
+                Canvas.drawFastHLine(DEFAULT_MARGIN + 14 + sx, curY + 6, rowW - 16, pal.borderSubtle);
                 Canvas.setFont(&fonts::efontCN_14);
                 curY += headerH;
             }
@@ -992,7 +1100,6 @@ void CardputerView::renderVerticalSimple() {
             int rowWave = (i < MAX_WAVE_ROWS) ? roundPx(rowOffsets_[i].get()) : 0;
             int y = curY + rowWave;
 
-            // Keep cursor locked to the real item row (never lands on section header)
             if (isSelected) {
                 cursor_.moveTo(static_cast<float>(DEFAULT_MARGIN), static_cast<float>(curY), static_cast<float>(rowW), 22.0f);
             }
@@ -1000,7 +1107,7 @@ void CardputerView::renderVerticalSimple() {
             drawRect(isSelected, static_cast<uint8_t>(x), static_cast<uint16_t>(y), rowW, 22, 0);
 
             Canvas.setTextSize(TEXT_LARGE);
-            Canvas.setTextColor(TEXT_COLOR);
+            Canvas.setTextColor(isSelected ? pal.textOnPrimary : pal.textOnCard);
             int textOffsetX = 10;
             int maxWidth = rowW - textOffsetX - 6;
             auto oldDatum = Canvas.getTextDatum();
@@ -1036,7 +1143,7 @@ void CardputerView::renderVerticalSimple() {
             drawRect(isSelected, static_cast<uint8_t>(DEFAULT_MARGIN + sx), static_cast<uint16_t>(y), rowW, 22, 0);
 
             Canvas.setTextSize(TEXT_LARGE);
-            Canvas.setTextColor(TEXT_COLOR);
+            Canvas.setTextColor(isSelected ? pal.textOnPrimary : pal.textOnCard);
 
             int maxWidth = rowW - 16;
             auto oldDatum = Canvas.getTextDatum();
@@ -1057,26 +1164,25 @@ void CardputerView::renderVerticalSimple() {
         }
     }
 
-    // Spring scrollbar rendering (+ current letter badge above scrollbar for long lists)
     if (totalOptions > vertCache_.visibleRows) {
         int trackX = Canvas.width() - (showAlphaIndex ? 9 : 6) + sx;
         if (showAlphaIndex) {
             char curBadge = getInitialLetter(vertCache_.options[vertCache_.selectedIndex]);
             char badgeStr[2] = {curBadge, '\0'};
-            Canvas.fillRoundRect(trackX - 2, TOP_BAR_HEIGHT + 1 + sy, 10, 12, 2, PRIMARY_COLOR);
+            Canvas.fillRoundRect(trackX - 2, TOP_BAR_HEIGHT + 1 + sy, 10, 12, 2, pal.primary);
             auto oldDatum = Canvas.getTextDatum();
             Canvas.setTextDatum(middle_center);
             Canvas.setFont(&fonts::Font0);
             Canvas.setTextSize(1.0);
-            Canvas.setTextColor(TFT_BLACK);
+            Canvas.setTextColor(pal.textOnPrimary);
             Canvas.drawString(badgeStr, trackX + 3, TOP_BAR_HEIGHT + 7 + sy);
             Canvas.setFont(&fonts::efontCN_14);
             Canvas.setTextDatum(oldDatum);
         }
         int trackY = TOP_BAR_HEIGHT + (showAlphaIndex ? 16 : 2) + sy;
         int trackH = static_cast<int>(vertCache_.visibleRows) * 26 - (showAlphaIndex ? 18 : 4);
-        Canvas.fillRect(trackX, trackY, 4, trackH, RECT_COLOR_DARK);
-        Canvas.fillRect(trackX, roundPx(scrollThumbY_.get()) + sy, 4, roundPx(scrollThumbH_.get()), PRIMARY_COLOR);
+        Canvas.fillRect(trackX, trackY, 4, trackH, pal.surfaceAlt);
+        Canvas.fillRect(trackX, roundPx(scrollThumbY_.get()) + sy, 4, roundPx(scrollThumbH_.get()), pal.primary);
     }
 
     Canvas.clearClipRect();
@@ -1099,13 +1205,15 @@ void CardputerView::verticalSelectionWithLabelsAndShortcuts(
 }
 
 void CardputerView::renderVerticalDetailed() {
+    ThemeEnum theme = GlobalState::getInstance().getSelectedTheme();
+    const auto& pal = ThemeStyle::getPalette(theme);
     int sx = roundPx(screenOffsetX_.get());
     int sy = roundPx(screenOffsetY_.get());
 
     if (vertCache_.options.empty()) {
         Canvas.setTextSize(TEXT_BIG);
-        Canvas.fillRoundRect(48 + sx, 59 + sy, 142, 36, DEFAULT_ROUND_RECT, RECT_COLOR_DARK);
-        Canvas.drawRoundRect(48 + sx, 59 + sy, 142, 36, DEFAULT_ROUND_RECT, PRIMARY_COLOR);
+        ThemeStyle::drawPanel(Canvas, theme, 48 + sx, 59 + sy, 142, 36, true, false);
+        Canvas.setTextColor(pal.textOnCard);
         Canvas.drawCenterString(I18n::tr("No results").c_str(), 120 + sx, 70 + sy);
         Canvas.setTextSize(TEXT_MEDIUM);
         renderImeOverlay(92, 12, 22, 20);
@@ -1129,13 +1237,12 @@ void CardputerView::renderVerticalDetailed() {
 
         drawRect(isSelected, static_cast<uint8_t>(DEFAULT_MARGIN + sx), static_cast<uint16_t>(y), Canvas.width() - 13, 22, 0);
 
-        // Label
+        // Label badge
         Canvas.setTextSize(TEXT_SMALL);
         auto labelWidth = Canvas.textWidth(vertCache_.optionLabels[index].c_str());
-        Canvas.fillRoundRect(x, y, labelWidth + 15, 22, DEFAULT_ROUND_RECT, RECT_COLOR_DARK);
-        Canvas.drawRoundRect(x, y, labelWidth + 16, 22, DEFAULT_ROUND_RECT, PRIMARY_COLOR);
+        ThemeStyle::drawListRow(Canvas, theme, x, y, labelWidth + 16, 22, false);
         Canvas.setCursor(x + 8, y + 12);
-        Canvas.setTextColor(PRIMARY_COLOR);
+        Canvas.setTextColor(theme == ThemeEnum::RetroPixel ? pal.textOnCard : pal.primary);
         Canvas.printf(vertCache_.optionLabels[index].c_str());
 
         // Main option value
@@ -1147,23 +1254,20 @@ void CardputerView::renderVerticalDetailed() {
         }
 
         int valShift = isSelected ? roundPx(cardOffsetX_.get()) : 0;
+        Canvas.setTextSize(TEXT_WIDE);
+        Canvas.setTextColor(isSelected ? pal.textOnPrimary : pal.textOnCard);
         if (isSelected && vertCache_.shortcuts.empty()) {
             Canvas.setCursor(labelWidth + 24 + sx + valShift, y + 12);
-            Canvas.setTextSize(TEXT_WIDE);
-            Canvas.setTextColor(TEXT_COLOR);
             Canvas.printf("< %s >", truncatedOption.c_str());
         } else {
             Canvas.setCursor(labelWidth + 28 + sx + valShift, y + 12);
-            Canvas.setTextSize(TEXT_WIDE);
-            Canvas.setTextColor(TEXT_COLOR);
             Canvas.printf(truncatedOption.c_str());
         }
 
-        // Shortcut
+        // Shortcut badge
         if (!vertCache_.shortcuts.empty() && index < vertCache_.shortcuts.size()) {
-            Canvas.fillRoundRect(Canvas.width() - 44 + sx, y - 1, 39, 22, DEFAULT_ROUND_RECT, RECT_COLOR_DARK);
-            Canvas.drawRoundRect(Canvas.width() - 45 + sx, y, 40, 22, DEFAULT_ROUND_RECT, PRIMARY_COLOR);
-            Canvas.setTextColor(TEXT_COLOR);
+            ThemeStyle::drawListRow(Canvas, theme, Canvas.width() - 45 + sx, y, 40, 22, false);
+            Canvas.setTextColor(pal.textOnCard);
             Canvas.setTextSize(TEXT_WIDE);
             Canvas.setCursor(Canvas.width() - 28 + sx, y + 12);
             Canvas.printf(vertCache_.shortcuts[index].c_str());
@@ -1174,13 +1278,13 @@ void CardputerView::renderVerticalDetailed() {
         int trackX = Canvas.width() - 6 + sx;
         int trackY = TOP_BAR_HEIGHT + 2 + sy;
         int trackH = static_cast<int>(visibleRows) * 26 - 4;
-        Canvas.fillRect(trackX, trackY, 4, trackH, RECT_COLOR_DARK);
-        Canvas.fillRect(trackX, roundPx(scrollThumbY_.get()) + sy, 4, roundPx(scrollThumbH_.get()), PRIMARY_COLOR);
+        Canvas.fillRect(trackX, trackY, 4, trackH, pal.surfaceAlt);
+        Canvas.fillRect(trackX, roundPx(scrollThumbY_.get()) + sy, 4, roundPx(scrollThumbH_.get()), pal.primary);
     }
 
     if (vertCache_.visibleMention) {
         Canvas.setTextSize(TEXT_WIDE);
-        Canvas.setTextColor(PRIMARY_COLOR);
+        Canvas.setTextColor(theme == ThemeEnum::RetroPixel ? pal.primary : pal.textMuted);
         std::string mention = I18n::tr("Plug in USB as keyboard");
         Canvas.setCursor(getCenterOffset(mention) + sx, 122 + sy);
         Canvas.printf(mention.c_str());
@@ -1194,27 +1298,30 @@ void CardputerView::renderImeOverlay(int baseY, int candStartX, int candStepX, i
     IME& ime = IME::getInstance();
     if (!(ime.active() && ime.composing())) return;
 
+    ThemeEnum theme = GlobalState::getInstance().getSelectedTheme();
+    const auto& pal = ThemeStyle::getPalette(theme);
+
     int sheetOffset = roundPx(imeSheetY_.get());
     int y = baseY + sheetOffset;
     if (y >= Canvas.height()) return;
 
-    Canvas.fillRect(0, y, Canvas.width(), Canvas.height() - y, BACKGROUND_COLOR);
-    Canvas.drawFastHLine(0, y, Canvas.width(), RECT_COLOR_DARK);
+    Canvas.fillRect(0, y, Canvas.width(), Canvas.height() - y, pal.bg);
+    Canvas.drawFastHLine(0, y, Canvas.width(), pal.borderSubtle);
 
     auto oldDatum = Canvas.getTextDatum();
     Canvas.setTextDatum(top_left);
 
     Canvas.setTextSize(TEXT_SMALL);
-    Canvas.setTextColor(PRIMARY_COLOR);
+    Canvas.setTextColor(pal.primary);
     Canvas.drawString(("> " + std::string(ime.composition().c_str())).c_str(), candStartX, y + 1);
 
     auto& cands = ime.candidates();
     int startX = candStartX;
     for (size_t i = 0; i < cands.size(); i++) {
-        Canvas.setTextColor(0x7BEF);
+        Canvas.setTextColor(pal.textMuted);
         Canvas.drawString(std::to_string(i + 1).c_str(), startX, y + candOffsetY);
 
-        Canvas.setTextColor(TEXT_COLOR);
+        Canvas.setTextColor(pal.textOnBg);
         Canvas.drawString(cands[i].c_str(), startX + 6, y + candOffsetY);
 
         startX += candStepX;
@@ -1310,37 +1417,39 @@ void CardputerView::subMessage(std::string message, int delayMs) {
 }
 
 void CardputerView::renderSubMessage() {
+    ThemeEnum theme = GlobalState::getInstance().getSelectedTheme();
+    const auto& pal = ThemeStyle::getPalette(theme);
     int sx = roundPx(screenOffsetX_.get() + errorShakeX_.get());
     int sy = roundPx(screenOffsetY_.get());
 
     Canvas.setClipRect(0, TOP_BAR_HEIGHT - 5, Canvas.width(), Canvas.height() - (TOP_BAR_HEIGHT - 5));
-    Canvas.drawRoundRect(10 + sx, 35 + sy, Canvas.width() - 20, 90, DEFAULT_ROUND_RECT, PRIMARY_COLOR);
+    ThemeStyle::drawPanel(Canvas, theme, 10 + sx, 35 + sy, Canvas.width() - 20, 90, true, false);
 
     int textY = (subMsgCache_.kind == SubMsgKind::Neutral) ? (80 + sy) : (68 + sy);
     Canvas.setTextSize(TEXT_WIDE);
-    Canvas.setTextColor(TEXT_COLOR);
+    Canvas.setTextColor(pal.textOnCard);
     Canvas.setCursor(getCenterOffset(subMsgCache_.message) + sx, textY);
     Canvas.printf(subMsgCache_.message.c_str());
 
     int cx = 120 + sx;
     int cy = 98 + sy;
     if (subMsgCache_.kind == SubMsgKind::Loading) {
-        // lilt 3-dot bouncing wave
+        uint16_t dotCol = (theme == ThemeEnum::RetroPixel) ? pal.accent2 : pal.primary;
         for (int i = -1; i <= 1; ++i) {
             float phase = continuousTimer_ * 7.0f - static_cast<float>(i) * 0.8f;
             int lift = roundPx(3.0f * fabsf(sinf(phase)));
-            Canvas.fillCircle(cx + i * 8, cy - lift, 2, PRIMARY_COLOR);
+            Canvas.fillCircle(cx + i * 8, cy - lift, 2, dotCol);
         }
     } else if (subMsgCache_.kind == SubMsgKind::Success) {
         int dy = roundPx((1.0f - subMsgResult_.get()) * 16.0f);
-        Canvas.drawLine(cx - 5, cy + dy, cx - 1, cy + 4 + dy, PRIMARY_COLOR);
-        Canvas.drawLine(cx - 1, cy + 4 + dy, cx + 6, cy - 4 + dy, PRIMARY_COLOR);
-        Canvas.drawLine(cx - 5, cy + 1 + dy, cx - 1, cy + 5 + dy, PRIMARY_COLOR);
-        Canvas.drawLine(cx - 1, cy + 5 + dy, cx + 6, cy - 3 + dy, PRIMARY_COLOR);
+        Canvas.drawLine(cx - 5, cy + dy, cx - 1, cy + 4 + dy, pal.success);
+        Canvas.drawLine(cx - 1, cy + 4 + dy, cx + 6, cy - 4 + dy, pal.success);
+        Canvas.drawLine(cx - 5, cy + 1 + dy, cx - 1, cy + 5 + dy, pal.success);
+        Canvas.drawLine(cx - 1, cy + 5 + dy, cx + 6, cy - 3 + dy, pal.success);
     } else if (subMsgCache_.kind == SubMsgKind::Error) {
         int dy = roundPx((1.0f - subMsgResult_.get()) * 16.0f);
-        Canvas.drawLine(cx - 4, cy - 4 + dy, cx + 4, cy + 4 + dy, 0xF800);
-        Canvas.drawLine(cx - 4, cy + 4 + dy, cx + 4, cy - 4 + dy, 0xF800);
+        Canvas.drawLine(cx - 4, cy - 4 + dy, cx + 4, cy + 4 + dy, pal.danger);
+        Canvas.drawLine(cx - 4, cy + 4 + dy, cx + 4, cy - 4 + dy, pal.danger);
     }
 
     Canvas.clearClipRect();
@@ -1382,17 +1491,18 @@ void CardputerView::stringPrompt(std::string label, std::string value, bool back
 }
 
 void CardputerView::renderStringPrompt() {
+    ThemeEnum theme = GlobalState::getInstance().getSelectedTheme();
+    const auto& pal = ThemeStyle::getPalette(theme);
     int sx = roundPx(screenOffsetX_.get() + errorShakeX_.get());
     int sy = roundPx(screenOffsetY_.get());
 
     Canvas.setClipRect(0, TOP_BAR_HEIGHT - 5, Canvas.width(), Canvas.height() - (TOP_BAR_HEIGHT - 5));
 
-    // Box frame
-    Canvas.drawRoundRect(10 + sx, 35 + sy, Canvas.width() - 20, 90, DEFAULT_ROUND_RECT, PRIMARY_COLOR);
+    ThemeStyle::drawPanel(Canvas, theme, 10 + sx, 35 + sy, Canvas.width() - 20, 90, false, false);
 
     // Description
     Canvas.setTextSize(TEXT_MEDIUM);
-    Canvas.setTextColor(TEXT_COLOR);
+    Canvas.setTextColor(pal.textOnCard);
     Canvas.setCursor(getCenterOffset(promptCache_.label) + sx, 48 + sy);
     Canvas.printf(promptCache_.label.c_str());
 
@@ -1400,12 +1510,12 @@ void CardputerView::renderStringPrompt() {
     IME& ime = IME::getInstance();
     Canvas.setTextSize(TEXT_MEDIUM);
     if (ime.active()) {
-        Canvas.setTextColor(PRIMARY_COLOR);
+        Canvas.setTextColor(theme == ThemeEnum::RetroPixel ? pal.accent2 : pal.primary);
         const char* indicator = (ime.scheme() == IME::WUBI) ? "[五]" :
                                (ime.scheme() == IME::PINYIN) ? "[拼]" : "[双]";
         Canvas.drawString(indicator, 208 + sx, 68 + sy);
     } else {
-        Canvas.setTextColor(0x7BEF);
+        Canvas.setTextColor(pal.textMuted);
         Canvas.drawString("[EN]", 208 + sx, 68 + sy);
     }
 
@@ -1424,8 +1534,9 @@ void CardputerView::renderStringPrompt() {
     // Input box with subtle bump
     int inputBump = roundPx(cardOffsetX_.get());
     Canvas.setTextSize(TEXT_MEDIUM_LARGE);
-    Canvas.fillRoundRect(42 + sx, 62 + sy, 146, 25, DEFAULT_ROUND_RECT, RECT_COLOR_DARK);
-    Canvas.setTextColor(TEXT_COLOR);
+    Canvas.fillRoundRect(42 + sx, 62 + sy, 146, 25, (theme == ThemeEnum::CrtTerminal || theme == ThemeEnum::RetroPixel) ? 0 : DEFAULT_ROUND_RECT, pal.surfaceAlt);
+    Canvas.drawRect(42 + sx, 62 + sy, 146, 25, pal.borderSubtle);
+    Canvas.setTextColor(pal.textOnCard);
     Canvas.setCursor(51 + sx + inputBump, 68 + sy);
     Canvas.printf(truncatedInput.c_str());
 
@@ -1434,17 +1545,17 @@ void CardputerView::renderStringPrompt() {
         int tw = Canvas.textWidth(truncatedInput.c_str());
         int caretX = 51 + sx + inputBump + tw + 2;
         if (caretX < 184 + sx) {
-            Canvas.drawFastVLine(caretX, 66 + sy, 15, PRIMARY_COLOR);
+            Canvas.drawFastVLine(caretX, 66 + sy, 15, theme == ThemeEnum::RetroPixel ? pal.accent2 : pal.primary);
         }
     }
 
     // Candidate bar or OK/Back buttons
     if (ime.active() && ime.composing()) {
         int sheetY = 92 + sy + roundPx(imeSheetY_.get());
-        Canvas.fillRect(12 + sx, sheetY, Canvas.width() - 24, 30, BACKGROUND_COLOR);
+        Canvas.fillRect(12 + sx, sheetY, Canvas.width() - 24, 30, pal.bg);
 
         Canvas.setTextSize(TEXT_SMALL);
-        Canvas.setTextColor(PRIMARY_COLOR);
+        Canvas.setTextColor(pal.primary);
         auto oldDatum = Canvas.getTextDatum();
         Canvas.setTextDatum(top_left);
 
@@ -1453,9 +1564,9 @@ void CardputerView::renderStringPrompt() {
         auto& cands = ime.candidates();
         int startX = 42 + sx;
         for (size_t i = 0; i < cands.size(); i++) {
-            Canvas.setTextColor(0x7BEF);
+            Canvas.setTextColor(pal.textMuted);
             Canvas.drawString(std::to_string(i + 1).c_str(), startX, sheetY + 15);
-            Canvas.setTextColor(TEXT_COLOR);
+            Canvas.setTextColor(pal.textOnBg);
             Canvas.drawString(cands[i].c_str(), startX + 6, sheetY + 15);
             startX += 21;
         }
@@ -1463,9 +1574,8 @@ void CardputerView::renderStringPrompt() {
     } else {
         int xPos = 110;
         if (promptCache_.backButton) {
-            Canvas.fillRoundRect(53 + sx, 95 + sy, 40, 20, DEFAULT_ROUND_RECT, RECT_COLOR_DARK);
-            Canvas.drawRoundRect(53 + sx, 95 + sy, 40, 20, DEFAULT_ROUND_RECT, PRIMARY_COLOR);
-            Canvas.setTextColor(TEXT_COLOR);
+            ThemeStyle::drawListRow(Canvas, theme, 53 + sx, 95 + sy, 40, 20, false);
+            Canvas.setTextColor(pal.textOnCard);
             Canvas.setTextSize(TEXT_MEDIUM);
             Canvas.setCursor(70 + sx, 100 + sy);
             Canvas.printf("<");
@@ -1473,16 +1583,17 @@ void CardputerView::renderStringPrompt() {
         }
 
         // OK button with ChipSpring center-out fill progress
-        Canvas.fillRoundRect(xPos - 30 + sx, 95 + sy, 80, 20, DEFAULT_ROUND_RECT, RECT_COLOR_DARK);
+        ThemeStyle::drawListRow(Canvas, theme, xPos - 30 + sx, 95 + sy, 80, 20, false);
         float fill = okFillProgress_.get();
+        bool okFilled = (fill > 0.5f);
         if (fill > 0.02f) {
             if (fill > 1.0f) fill = 1.0f;
             int fw = roundPx(80.0f * fill);
             int fx = (xPos - 30 + sx) + (80 - fw) / 2;
-            Canvas.fillRoundRect(fx, 95 + sy, fw, 20, DEFAULT_ROUND_RECT, PRIMARY_COLOR);
+            Canvas.fillRect(fx, 95 + sy, fw, 20, pal.primary);
         }
 
-        Canvas.setTextColor(TEXT_COLOR);
+        Canvas.setTextColor(okFilled ? pal.textOnPrimary : pal.textOnCard);
         Canvas.setTextSize(TEXT_MEDIUM);
         Canvas.setCursor(xPos + 5 + sx, 104 + sy);
         Canvas.printf("OK");
@@ -1500,28 +1611,31 @@ void CardputerView::confirmationPrompt(std::string label) {
 }
 
 void CardputerView::renderConfirmation() {
+    ThemeEnum theme = GlobalState::getInstance().getSelectedTheme();
+    const auto& pal = ThemeStyle::getPalette(theme);
     int sx = roundPx(screenOffsetX_.get() + errorShakeX_.get());
     int sy = roundPx(screenOffsetY_.get());
 
     Canvas.setClipRect(0, TOP_BAR_HEIGHT - 5, Canvas.width(), Canvas.height() - (TOP_BAR_HEIGHT - 5));
 
-    Canvas.drawRoundRect(8 + sx, 35 + sy, Canvas.width() - 20, 90, DEFAULT_ROUND_RECT, PRIMARY_COLOR);
+    ThemeStyle::drawPanel(Canvas, theme, 8 + sx, 35 + sy, Canvas.width() - 20, 90, false, false);
 
     Canvas.setTextSize(TEXT_WIDE);
-    Canvas.setTextColor(TEXT_COLOR);
+    Canvas.setTextColor(pal.textOnCard);
     auto truncatedLabel = truncateString(confirmCache_.label, 24);
     Canvas.setCursor(getCenterOffset(truncatedLabel) + sx, 62 + sy);
     Canvas.printf(truncatedLabel.c_str());
     Canvas.setTextSize(TEXT_MEDIUM);
 
     // < button
-    Canvas.fillRoundRect(65 + sx, 85 + sy, 40, 20, DEFAULT_ROUND_RECT, RECT_COLOR_DARK);
-    Canvas.drawRoundRect(65 + sx, 85 + sy, 40, 20, DEFAULT_ROUND_RECT, PRIMARY_COLOR);
+    ThemeStyle::drawListRow(Canvas, theme, 65 + sx, 85 + sy, 40, 20, false);
+    Canvas.setTextColor(pal.textOnCard);
     Canvas.setCursor(81 + sx, 96 + sy);
     Canvas.printf("<");
 
     // ok button
-    Canvas.fillRoundRect(128 + sx, 85 + sy, 40, 20, DEFAULT_ROUND_RECT, PRIMARY_COLOR);
+    ThemeStyle::drawListRow(Canvas, theme, 128 + sx, 85 + sy, 40, 20, true);
+    Canvas.setTextColor(pal.textOnPrimary);
     Canvas.setCursor(142 + sx, 96 + sy);
     Canvas.printf("OK");
 
@@ -1547,6 +1661,8 @@ void CardputerView::value(std::string label, std::string val) {
 }
 
 void CardputerView::renderValue() {
+    ThemeEnum theme = GlobalState::getInstance().getSelectedTheme();
+    const auto& pal = ThemeStyle::getPalette(theme);
     int sx = roundPx(screenOffsetX_.get());
     int sy = roundPx(screenOffsetY_.get());
     int valYShift = roundPx(rowOffsets_[0].get());
@@ -1563,53 +1679,52 @@ void CardputerView::renderValue() {
 
     if (!biggerThanScreen) {
         y = 60 + sy + valYShift;
-        Canvas.fillRoundRect(x - 9, y - 15, Canvas.textWidth(valueCache_.val.c_str()) + 18, 32, DEFAULT_ROUND_RECT, RECT_COLOR_DARK);
-        Canvas.drawRoundRect(x - 9, y - 15, Canvas.textWidth(valueCache_.val.c_str()) + 18, 32, DEFAULT_ROUND_RECT, RECT_COLOR_LIGHT);
+        ThemeStyle::drawPanel(Canvas, theme, x - 9, y - 15, Canvas.textWidth(valueCache_.val.c_str()) + 18, 32, true, false);
+        Canvas.setTextColor(pal.textOnCard);
+    } else {
+        Canvas.setTextColor(pal.textOnBg);
     }
 
     Canvas.setCursor(x, y);
-    Canvas.setTextColor(TEXT_COLOR);
     Canvas.printf(valueCache_.val.c_str());
 
     // Display "M" button
     Canvas.setTextSize(TEXT_MEDIUM);
-    Canvas.fillRoundRect(15 + sx, 105 + sy + btnYShift, 18, 16, DEFAULT_ROUND_RECT, PRIMARY_COLOR);
-    Canvas.setTextColor(TEXT_COLOR);
+    ThemeStyle::drawListRow(Canvas, theme, 15 + sx, 105 + sy + btnYShift, 18, 16, true);
+    Canvas.setTextColor(pal.textOnPrimary);
     Canvas.setCursor(20 + sx, 114 + sy + btnYShift);
     Canvas.printf("m");
 
     Canvas.setCursor(38 + sx, 114 + sy + btnYShift);
-    Canvas.setTextColor(PRIMARY_COLOR);
+    Canvas.setTextColor(pal.primary);
     Canvas.printf(I18n::tr("modify").c_str());
 
     // Display "OK" button
-    Canvas.fillRoundRect(125 + sx, 105 + sy + btnYShift, 26, 16, DEFAULT_ROUND_RECT, PRIMARY_COLOR);
-    Canvas.setTextColor(TEXT_COLOR);
+    ThemeStyle::drawListRow(Canvas, theme, 125 + sx, 105 + sy + btnYShift, 26, 16, true);
+    Canvas.setTextColor(pal.textOnPrimary);
     Canvas.setCursor(130 + sx, 114 + sy + btnYShift);
     Canvas.printf("ok");
 
     Canvas.setCursor(156 + sx, 114 + sy + btnYShift);
-    Canvas.setTextColor(PRIMARY_COLOR);
+    Canvas.setTextColor(pal.primary);
     Canvas.printf(I18n::tr("type").c_str());
 
     Canvas.clearClipRect();
-    Canvas.setTextColor(TEXT_COLOR);
+    Canvas.setTextColor(pal.textOnBg);
 }
 
 void CardputerView::drawRect(bool selected, uint8_t margin, uint16_t startY, uint16_t sizeX, uint16_t sizeY, uint16_t stepY) {
-    if (selected) {
-        Canvas.fillRoundRect(margin, startY + stepY, sizeX, sizeY, DEFAULT_ROUND_RECT, PRIMARY_COLOR);
-        Canvas.setTextColor(TEXT_COLOR);
-    } else {
-        Canvas.fillRoundRect(margin, startY + stepY, sizeX, sizeY, DEFAULT_ROUND_RECT, RECT_COLOR_DARK);
-        Canvas.drawRoundRect(margin, startY + stepY, sizeX, sizeY, DEFAULT_ROUND_RECT, PRIMARY_COLOR);
-        Canvas.setTextColor(TEXT_COLOR);
-    }
+    ThemeEnum theme = GlobalState::getInstance().getSelectedTheme();
+    const auto& pal = ThemeStyle::getPalette(theme);
+    ThemeStyle::drawListRow(Canvas, theme, margin, startY + stepY, sizeX, sizeY, selected);
+    Canvas.setTextColor(selected ? pal.textOnPrimary : pal.textOnCard);
 }
 
 void CardputerView::drawSubMenuReturn(uint8_t x, uint8_t y) {
+    ThemeEnum theme = GlobalState::getInstance().getSelectedTheme();
+    const auto& pal = ThemeStyle::getPalette(theme);
     Canvas.setTextSize(TEXT_WIDE);
-    Canvas.setTextColor(PRIMARY_COLOR);
+    Canvas.setTextColor(pal.primary);
     Canvas.setCursor(x, y);
     Canvas.printf("<");
 }
@@ -1622,11 +1737,15 @@ void CardputerView::drawSearchIcon(int x, int y, int size, uint16_t color) {
 }
 
 void CardputerView::clearMainView(uint8_t offsetY) {
-    Canvas.fillRect(0, TOP_BAR_HEIGHT - offsetY, Canvas.width(), Canvas.height(), BACKGROUND_COLOR);
+    ThemeEnum theme = GlobalState::getInstance().getSelectedTheme();
+    const auto& pal = ThemeStyle::getPalette(theme);
+    Canvas.fillRect(0, TOP_BAR_HEIGHT - offsetY, Canvas.width(), Canvas.height(), pal.bg);
 }
 
 void CardputerView::clearTopBar() {
-    Canvas.fillRect(0, 0, Canvas.width(), TOP_BAR_HEIGHT, BACKGROUND_COLOR);
+    ThemeEnum theme = GlobalState::getInstance().getSelectedTheme();
+    const auto& pal = ThemeStyle::getPalette(theme);
+    Canvas.fillRect(0, 0, Canvas.width(), TOP_BAR_HEIGHT, pal.bg);
 }
 
 void CardputerView::debug(const std::string& message) {
@@ -1654,187 +1773,35 @@ int CardputerView::getCenterOffset(const std::string& text, int screenWidth) {
 }
 
 void CardputerView::drawNvsIcon(int x, int y, uint16_t color, size_t w, size_t h) {
-    int chipX = x + 10;
-    int chipY = y + 10;
-    int chipW = (int)w - 20;
-    int chipH = (int)h - 2;
-
-    Canvas.fillRoundRect(chipX, chipY, chipW, chipH, 5, PRIMARY_COLOR);
-    Canvas.fillRoundRect(chipX + 7, chipY + 7, chipW - 14, chipH - 14, 3, RECT_COLOR_DARK);
-    Canvas.fillRect(chipX + 14, chipY + 14, chipW - 28, chipH - 28, PRIMARY_COLOR);
-
-    int pinW = 5;
-    int pinLen = 8;
-    for (int i = 0; i < 3; ++i) {
-        int px = chipX + 8 + i * ((chipW - 16 - pinW) / 2);
-        Canvas.fillRect(px, chipY - pinLen, pinW, pinLen, PRIMARY_COLOR);
-        Canvas.fillRect(px, chipY + chipH, pinW, pinLen, PRIMARY_COLOR);
-
-        int py = chipY + 8 + i * ((chipH - 16 - pinW) / 2);
-        Canvas.fillRect(chipX - pinLen, py, pinLen, pinW, PRIMARY_COLOR);
-        Canvas.fillRect(chipX + chipW, py, pinLen, pinW, PRIMARY_COLOR);
-    }
+    ThemeStyle::drawIcon(Canvas, GlobalState::getInstance().getSelectedTheme(), ThemeIconKind::NvsVault, x + (int)w / 2, y + (int)h / 2);
 }
 
 void CardputerView::drawVaultIcon(int x, int y, uint16_t color, size_t w, size_t h) {
-    int width = w;
-    int height = h;
-    int lidHeight = 20;
-
-    Canvas.fillRect(x, y + lidHeight, width, height, PRIMARY_COLOR);
-    Canvas.fillRect(x, y, width, lidHeight, PRIMARY_COLOR);
-    Canvas.drawLine(x, y + lidHeight, x + width, y + lidHeight, RECT_COLOR_DARK);
-
-    int handleWidth = 30;
-    int handleHeight = 5;
-    Canvas.fillRect(x + (width / 2) - (handleWidth / 2), y + 5, handleWidth, handleHeight, RECT_COLOR_DARK);
-
-    int lockWidth = 12;
-    int lockHeight = 18;
-    int lockX = x + (width / 2) - (lockWidth / 2);
-    int lockY = y + lidHeight + (height / 2) - (lockHeight / 2);
-    Canvas.fillRect(lockX, lockY, lockWidth, lockHeight, RECT_COLOR_DARK);
-
-    int lockInnerWidth = 4;
-    int lockInnerHeight = 6;
-    int lockInnerX = lockX + (lockWidth / 2) - (lockInnerWidth / 2);
-    int lockInnerY = lockY + 6;
-    Canvas.fillRect(lockInnerX, lockInnerY, lockInnerWidth, lockInnerHeight, PRIMARY_COLOR);
-
-    Canvas.drawRect(x, y, width, lidHeight, RECT_COLOR_DARK);
-    Canvas.drawRect(x, y + lidHeight, width, height, RECT_COLOR_DARK);
-
-    int strapWidth = 4;
-    Canvas.fillRect(x + 10, y + lidHeight, strapWidth, height, RECT_COLOR_DARK);
-    Canvas.fillRect(x + width - 10 - strapWidth, y + lidHeight, strapWidth, height, RECT_COLOR_DARK);
+    ThemeStyle::drawIcon(Canvas, GlobalState::getInstance().getSelectedTheme(), ThemeIconKind::OpenVault, x + (int)w / 2, y + (int)h / 2);
 }
 
 void CardputerView::drawSettingsIcon(int x, int y) {
-    for (int i = 0; i < 6; i++) {
-        Canvas.fillArc(40 + x, 40 + y, 30, 20, 15 + 60 * i, 45 + 60 * i, PRIMARY_COLOR);
-    }
-    Canvas.fillArc(40 + x, 40 + y, 22, 8, 0, 360, PRIMARY_COLOR);
+    ThemeStyle::drawIcon(Canvas, GlobalState::getInstance().getSelectedTheme(), ThemeIconKind::Settings, x + 40, y + 40);
 }
 
 void CardputerView::drawFileIcon(int x, int y) {
-    int iconW = 58;
-    int iconH = 72;
-    int foldSize = iconH / 4;
-
-    Canvas.fillRect(x, y, iconW, iconH, RECT_COLOR_DARK);
-    Canvas.drawRect(x, y, iconW, iconH, PRIMARY_COLOR);
-
-    Canvas.fillRect(x + iconW - foldSize, y - 1, foldSize, 2, BACKGROUND_COLOR);
-    Canvas.fillRect(x + iconW - 1, y, 2, foldSize, BACKGROUND_COLOR);
-    Canvas.fillTriangle(x + iconW, y, x + iconW - foldSize, y, x + iconW, y + foldSize, BACKGROUND_COLOR);
-
-    Canvas.drawTriangle(
-        x + iconW - foldSize, y,
-        x + iconW - foldSize, y + foldSize - 1,
-        x + iconW - 1, y + foldSize - 1,
-        PRIMARY_COLOR
-    );
-
-    int chestWidth = iconW / 2;
-    int chestHeight = iconH / 4;
-    int chestX = x + (iconW / 2) - (chestWidth / 2);
-    int chestY = y + (iconH / 2) - (chestHeight / 2);
-    int lidHeight = chestHeight / 3;
-
-    Canvas.fillRect(chestX, chestY + lidHeight, chestWidth, chestHeight - lidHeight, PRIMARY_COLOR);
-    Canvas.drawRect(chestX, chestY + lidHeight, chestWidth, chestHeight - lidHeight, RECT_COLOR_DARK);
-
-    Canvas.fillRect(chestX, chestY, chestWidth, lidHeight, PRIMARY_COLOR);
-    Canvas.drawRect(chestX, chestY, chestWidth, lidHeight, RECT_COLOR_DARK);
-
-    int lockWidth = chestWidth / 6;
-    int lockHeight = chestHeight / 6;
-    int lockX = chestX + (chestWidth / 2) - (lockWidth / 2);
-    int lockY = chestY + lidHeight + (chestHeight / 2) - (lockHeight / 2);
-    Canvas.fillRect(lockX, lockY - 4, lockWidth, lockHeight, RECT_COLOR_DARK);
+    ThemeStyle::drawIcon(Canvas, GlobalState::getInstance().getSelectedTheme(), ThemeIconKind::CreateVault, x + 29, y + 36);
 }
 
 void CardputerView::drawSdCardIcon(int x, int y) {
-    int cardWidth = 60;
-    int cardHeight = 70;
-
-    Canvas.drawRoundRect(x, y, cardWidth, cardHeight, DEFAULT_ROUND_RECT, PRIMARY_COLOR);
-
-    int contactWidth = 6;
-    int contactSpacing = 4;
-    int numContacts = 5;
-    int contactStartX = x + 7;
-    int contactStartY = y + cardHeight - 10 + 2;
-
-    int innerRectX = x + 8;
-    int innerRectY = y + 8;
-    int innerRectWidth = cardWidth - 16;
-    int innerRectHeight = cardHeight - 20;
-    Canvas.fillRoundRect(innerRectX, innerRectY, innerRectWidth, innerRectHeight, DEFAULT_ROUND_RECT, RECT_COLOR_DARK);
-    Canvas.drawRoundRect(innerRectX, innerRectY, innerRectWidth, innerRectHeight, DEFAULT_ROUND_RECT, PRIMARY_COLOR);
-
-    int textX = innerRectX + innerRectWidth / 2;
-    int textY = innerRectY + 10 + innerRectHeight / 2;
-
-    Canvas.setTextSize(2);
-    Canvas.setTextColor(PRIMARY_COLOR);
-    auto oldDatum = Canvas.getTextDatum();
-    Canvas.setTextDatum(middle_center);
-    Canvas.drawString("SD", innerRectX + innerRectWidth / 2, innerRectY + innerRectHeight / 2);
-    Canvas.setTextDatum(oldDatum);
-
-    for (int i = 0; i < numContacts; i++) {
-        Canvas.fillRect(contactStartX + i * (contactWidth + contactSpacing), contactStartY, contactWidth, 6, PRIMARY_COLOR);
-    }
+    ThemeStyle::drawIcon(Canvas, GlobalState::getInstance().getSelectedTheme(), ThemeIconKind::SdCard, x + 30, y + 35);
 }
 
 void CardputerView::drawLockIcon(int x, int y, uint16_t color, size_t w, size_t h) {
-    int lockWidth = w;
-    int lockHeight = h;
-    int shackleWidth = 40;
-    int shackleHeight = 20;
-    int shackleOffset = 10;
-
-    int shackleStartX = x - shackleWidth / 2;
-    int shackleStartY = y - lockHeight - shackleOffset;
-    Canvas.fillArc(shackleStartX + shackleWidth / 2, shackleStartY + shackleHeight / 2,
-                   shackleWidth / 2, shackleWidth / 2 - 4, 180, 360, color);
-
-    int lockX = x - lockWidth / 2;
-    int lockY = y - lockHeight;
-    Canvas.fillRect(lockX, lockY, lockWidth, lockHeight, color);
-
-    int innerLockWidth = lockWidth - 4;
-    int innerLockHeight = lockHeight - 4;
-    Canvas.fillRect(lockX + 2, lockY + 2, innerLockWidth, innerLockHeight, RECT_COLOR_DARK);
-
-    int lockCenterX = lockX + lockWidth / 2;
-    int lockCenterY = lockY + lockHeight / 2;
-    int lockHoleRadius = 5;
-
-    Canvas.drawCircle(lockCenterX, lockCenterY, lockHoleRadius, RECT_COLOR_DARK);
-    Canvas.fillCircle(lockCenterX, lockCenterY, lockHoleRadius - 2, color);
+    ThemeStyle::drawIcon(Canvas, GlobalState::getInstance().getSelectedTheme(), ThemeIconKind::MyPasswords, x, y - (int)h / 2);
 }
 
 void CardputerView::drawPlusIcon(int x, int y, uint16_t color) {
-    int size = 50;
-    int thickness = size / 5;
-    int halfSize = size / 2;
-
-    Canvas.fillRect(x - halfSize, y - thickness / 2, size, thickness, RECT_COLOR_DARK);
-    Canvas.drawRect(x - halfSize, y - thickness / 2, size, thickness, color);
-
-    Canvas.fillRect(x - thickness / 2, y - halfSize, thickness, size, RECT_COLOR_DARK);
-    Canvas.drawRect(x - thickness / 2, y - halfSize, thickness, size, color);
+    ThemeStyle::drawIcon(Canvas, GlobalState::getInstance().getSelectedTheme(), ThemeIconKind::NewPassword, x, y);
 }
 
 void CardputerView::drawMinusIcon(int x, int y, uint16_t color) {
-    int size = 50;
-    int thickness = size / 5;
-    int halfSize = size / 2;
-
-    Canvas.fillRect(x - halfSize, y - thickness / 2, size, thickness, RECT_COLOR_DARK);
-    Canvas.drawRect(x - halfSize, y - thickness / 2, size, thickness, color);
+    ThemeStyle::drawIcon(Canvas, GlobalState::getInstance().getSelectedTheme(), ThemeIconKind::DelPassword, x, y);
 }
 
 std::string CardputerView::truncateString(const std::string& input, size_t maxLength) {
@@ -1927,28 +1894,7 @@ void CardputerView::adjustTextSizeToFit(const std::string& text, uint16_t maxWid
 }
 
 void CardputerView::drawCsvImportIcon(int x, int y) {
-    int cardWidth = 60;
-    int cardHeight = 70;
-
-    Canvas.drawRoundRect(x, y, cardWidth, cardHeight, DEFAULT_ROUND_RECT, PRIMARY_COLOR);
-
-    int innerX = x + 6;
-    int innerY = y + 6;
-    int innerW = cardWidth - 12;
-    int innerH = cardHeight - 12;
-    Canvas.fillRoundRect(innerX, innerY, innerW, innerH, DEFAULT_ROUND_RECT, RECT_COLOR_DARK);
-
-    Canvas.setTextSize(2);
-    Canvas.setTextColor(PRIMARY_COLOR);
-    auto oldDatum = Canvas.getTextDatum();
-    Canvas.setTextDatum(top_center);
-    Canvas.drawString("CSV", x + cardWidth / 2, y + 16);
-    Canvas.setTextDatum(oldDatum);
-
-    int arrowX = x + 30;
-    int arrowY = y + 44;
-    Canvas.fillRect(arrowX - 3, arrowY - 8, 6, 12, PRIMARY_COLOR);
-    Canvas.fillTriangle(arrowX - 8, arrowY + 4, arrowX + 8, arrowY + 4, arrowX, arrowY + 12, PRIMARY_COLOR);
+    ThemeStyle::drawIcon(Canvas, GlobalState::getInstance().getSelectedTheme(), ThemeIconKind::ImportCsv, x + 30, y + 35);
 }
 
 int CardputerView::getFilteredBatteryLevel() {
@@ -1976,29 +1922,7 @@ int CardputerView::getFilteredBatteryLevel() {
 }
 
 void CardputerView::drawKeyboardIcon(int x, int y) {
-    int kbX = x - 5;
-    int kbY = y + 15;
-    int kbW = 70;
-    int kbH = 45;
-    Canvas.fillRoundRect(kbX, kbY, kbW, kbH, 6, RECT_COLOR_DARK);
-    Canvas.drawRoundRect(kbX, kbY, kbW, kbH, 6, PRIMARY_COLOR);
-
-    for (int i = 0; i < 6; i++) {
-        Canvas.fillRoundRect(kbX + 6 + i * 10, kbY + 6, 7, 6, 1, PRIMARY_COLOR);
-    }
-    for (int i = 0; i < 6; i++) {
-        Canvas.fillRoundRect(kbX + 8 + i * 10, kbY + 16, 7, 6, 1, PRIMARY_COLOR);
-    }
-    for (int i = 0; i < 2; i++) {
-        Canvas.fillRoundRect(kbX + 6 + i * 10, kbY + 26, 7, 6, 1, PRIMARY_COLOR);
-    }
-    Canvas.fillRoundRect(kbX + 27, kbY + 26, 22, 6, 1, PRIMARY_COLOR);
-    Canvas.fillRoundRect(kbX + 53, kbY + 26, 7, 6, 1, PRIMARY_COLOR);
-
-    for (int i = 0; i < 4; i++) {
-        int xOffset = (i < 2) ? (6 + i * 10) : (33 + (i - 2) * 10);
-        Canvas.fillRoundRect(kbX + xOffset, kbY + 36, 7, 5, 1, PRIMARY_COLOR);
-    }
+    ThemeStyle::drawIcon(Canvas, GlobalState::getInstance().getSelectedTheme(), ThemeIconKind::Keyboard, x + 30, y + 37);
 }
 
 void CardputerView::drawUsbKeyboardScreen(const std::string& typedText, char lastKey) {
@@ -2026,6 +1950,8 @@ void CardputerView::drawUsbKeyboardScreen(const std::string& typedText, char las
 }
 
 void CardputerView::renderUsbKeyboard() {
+    ThemeEnum theme = GlobalState::getInstance().getSelectedTheme();
+    const auto& pal = ThemeStyle::getPalette(theme);
     int sx = roundPx(screenOffsetX_.get());
     int sy = roundPx(screenOffsetY_.get());
     int textBump = roundPx(cardOffsetX_.get());
@@ -2035,11 +1961,11 @@ void CardputerView::renderUsbKeyboard() {
     Canvas.setClipRect(0, TOP_BAR_HEIGHT, Canvas.width(), Canvas.height() - TOP_BAR_HEIGHT);
 
     Canvas.setTextSize(TEXT_SMALL);
-    Canvas.setTextColor(0x7BEF);
+    Canvas.setTextColor(pal.textMuted);
     Canvas.drawString(I18n::tr("Typed & Sent:").c_str(), 12 + sx, 42 + sy);
 
     Canvas.setTextSize(TEXT_MEDIUM);
-    Canvas.setTextColor(TEXT_COLOR);
+    Canvas.setTextColor(pal.textOnBg);
 
     std::string line1 = "";
     std::string line2 = "";
@@ -2096,27 +2022,27 @@ void CardputerView::renderUsbKeyboard() {
     int curY = 92 + sy;
     Canvas.setTextSize(TEXT_MEDIUM);
     if (ime.active()) {
-        Canvas.setTextColor(PRIMARY_COLOR);
+        Canvas.setTextColor(pal.primary);
         Canvas.drawString("[拼]", 12 + sx, curY);
 
         if (ime.composing()) {
             int sheetShift = roundPx(imeSheetY_.get());
-            Canvas.setTextColor(PRIMARY_COLOR);
+            Canvas.setTextColor(pal.primary);
             Canvas.drawString(("> " + std::string(ime.composition().c_str())).c_str(), 42 + sx, curY + sheetShift);
 
             Canvas.setTextSize(TEXT_SMALL);
             auto& cands = ime.candidates();
             int startX = 12 + sx;
             for (size_t i = 0; i < cands.size(); i++) {
-                Canvas.setTextColor(0x7BEF);
+                Canvas.setTextColor(pal.textMuted);
                 Canvas.drawString(std::to_string(i + 1).c_str(), startX, curY + 20 + sheetShift);
-                Canvas.setTextColor(TEXT_COLOR);
+                Canvas.setTextColor(pal.textOnBg);
                 Canvas.drawString(cands[i].c_str(), startX + 6, curY + 20 + sheetShift);
                 startX += 22;
             }
         }
     } else {
-        Canvas.setTextColor(0x7BEF);
+        Canvas.setTextColor(pal.textMuted);
         Canvas.drawString("[EN]", 12 + sx, curY);
     }
 
