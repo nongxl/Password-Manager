@@ -1,4 +1,5 @@
 #include "LedService.h"
+#include <Arduino.h>
 
 void LedService::blink() {
     showLed();

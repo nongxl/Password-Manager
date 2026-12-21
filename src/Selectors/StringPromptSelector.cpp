@@ -32,10 +32,14 @@ std::string StringPromptSelector::select(
     ime.begin();
     ime.setActive(false);
 
+    display.triggerTransition(2);
     display.topBar(title, false, false);
     display.stringPrompt(label, output, backButton, minLength);
 
     while (true) {
+        if (display.isAnimating()) {
+            display.animateFrame();
+        }
         key = input.handler();
         if (key != KEY_NONE) {
             Serial.printf("[Selector] Key received: 0x%02X (%d)\n", key, key);
@@ -76,11 +80,20 @@ std::string StringPromptSelector::select(
             }
 
             // 4. Fallback standard input handling
-            if (key == KEY_OK && output.length() >= minLength) {
-                break; // confirm if minLength
+            if (key == KEY_OK) {
+                if (output.length() >= minLength) {
+                    display.triggerPressFeedback();
+                    display.playQuickFeedback(75);
+                    break; // confirm if minLength
+                } else {
+                    display.triggerErrorShake();
+                    continue;
+                }
             }
             if (key == KEY_ARROW_LEFT && backButton) {
                 ime.setActive(false);
+                display.triggerNudge(-6.0f, 0.0f);
+                display.playQuickFeedback(60);
                 return ""; // return
             }
             if (key == KEY_DEL && !output.empty()) {

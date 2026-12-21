@@ -30,8 +30,20 @@ UtilityController::UtilityController(IView& display,
 
 void UtilityController::handleWelcome() {
     auto brightness = globalState.getSelectedScreenBrightness();
+    display.triggerTransition(2);
     display.welcome(brightness);
-    input.waitPress();
+    // Drain any held key first
+    while (input.handler() != KEY_NONE) {
+        if (display.isAnimating()) display.animateFrame();
+    }
+    while (true) {
+        if (display.isAnimating()) {
+            display.animateFrame();
+        }
+        if (input.handler() != KEY_NONE) {
+            break;
+        }
+    }
     display.setBrightness(brightness);
 }
 
@@ -170,6 +182,8 @@ bool UtilityController::handleGeneralSettings() {
     int lastRenderRow = -1;
     std::string lastRenderValues;
 
+    display.triggerTransition(1);
+
     while (true) {
         std::vector<std::string> currentValues = {
             layouts[layoutIdx],
@@ -189,18 +203,25 @@ bool UtilityController::handleGeneralSettings() {
             display.verticalSelection(currentValues, selectedRow, 4, settingLabels, {}, false);
             lastRenderRow = selectedRow;
             lastRenderValues = concatValues;
+        } else if (display.isAnimating()) {
+            display.animateFrame();
         }
 
         char key = input.handler();
 
         if (key == KEY_ARROW_UP) {
+            if (selectedRow == 0) display.triggerBoundaryBump(-1);
             selectedRow = (selectedRow > 0) ? selectedRow - 1 : (int)settingLabels.size() - 1;
         } else if (key == KEY_ARROW_DOWN) {
+            if (selectedRow == (int)settingLabels.size() - 1) display.triggerBoundaryBump(1);
             selectedRow = (selectedRow < (int)settingLabels.size() - 1) ? selectedRow + 1 : 0;
         } else if (key == KEY_ESC_CUSTOM) {
+            display.triggerNudge(6.0f, 0.0f);
+            display.playQuickFeedback(60);
             return false;
         } else if (key == KEY_ARROW_LEFT || key == KEY_ARROW_RIGHT) {
             int dir = (key == KEY_ARROW_RIGHT) ? 1 : -1;
+            display.triggerNudge(static_cast<float>(dir) * 5.0f, 0.0f);
             
             if (selectedRow == 0) { // Keyboard
                 layoutIdx = (layoutIdx + dir + (int)layouts.size()) % (int)layouts.size();
@@ -289,26 +310,36 @@ void UtilityController::handleUsbKeyboard() {
     // Clear previous screen inputs & state
     M5Cardputer.update();
 
+    display.triggerTransition(1);
+    display.drawUsbKeyboardScreen(typedText, lastKey);
+    bool needsRedraw = false;
+
     while (true) {
-        // Redraw USB keyboard diagnostics & input screen
-        display.drawUsbKeyboardScreen(typedText, lastKey);
+        if (needsRedraw) {
+            display.drawUsbKeyboardScreen(typedText, lastKey);
+            needsRedraw = false;
+        } else if (display.isAnimating()) {
+            display.animateFrame();
+        }
 
         char key = input.handler();
 
         // If keyboard state changed, redraw to refresh the real-time keys state on screen
         if (M5Cardputer.Keyboard.isChange()) {
-            display.drawUsbKeyboardScreen(typedText, lastKey);
+            needsRedraw = true;
         }
 
         if (key == KEY_NONE) {
-            delay(10);
             continue;
         }
 
         lastKey = key;
+        needsRedraw = true;
 
         // Press keyboard physical ESC key (ASCII 27) or side BtnA (GO button) to exit
         if (key == 27 || key == KEY_ESC_CUSTOM) {
+            display.triggerNudge(6.0f, 0.0f);
+            display.playQuickFeedback(60);
             break;
         }
 

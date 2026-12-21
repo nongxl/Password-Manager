@@ -1,7 +1,20 @@
 #include "EntryRepository.h"
 
 void EntryRepository::addEntry(const Entry& entry) {
-    entries.push_back(entry);
+    auto lowerCmp = [](const std::string& a, const std::string& b) {
+        size_t len = a.size() < b.size() ? a.size() : b.size();
+        for (size_t i = 0; i < len; ++i) {
+            unsigned char ca = static_cast<unsigned char>(std::tolower(static_cast<unsigned char>(a[i])));
+            unsigned char cb = static_cast<unsigned char>(std::tolower(static_cast<unsigned char>(b[i])));
+            if (ca != cb) return ca < cb;
+        }
+        return a.size() < b.size();
+    };
+    auto it = std::lower_bound(entries.begin(), entries.end(), entry,
+                               [&lowerCmp](const Entry& lhs, const Entry& rhs) {
+                                   return lowerCmp(lhs.getServiceName(), rhs.getServiceName());
+                               });
+    entries.insert(it, entry);
 }
 
 const std::vector<Entry>& EntryRepository::getAllEntries() const {
@@ -9,7 +22,9 @@ const std::vector<Entry>& EntryRepository::getAllEntries() const {
 }
 
 void EntryRepository::setEntries(std::vector<Entry>& ents) {
-    entries = ents;
+    entries.swap(ents);
+    ents.clear();
+    ents.shrink_to_fit();
 }
 
 const Entry& EntryRepository::findEntryById(const std::string& id) const {

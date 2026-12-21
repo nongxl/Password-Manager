@@ -1,173 +1,595 @@
 #include "CardputerView.h"
 #include <Services/I18nService.h>
 #include "Services/IME/IME.h"
+#include <cmath>
 
 namespace views {
 
 M5GFX* CardputerView::Display = nullptr;
 M5Canvas CardputerView::Canvas;
 
+namespace {
+inline int roundPx(float v) {
+    return static_cast<int>(v >= 0.0f ? (v + 0.5f) : (v - 0.5f));
+}
+
+bool containsIgnoreCase(const std::string& haystack, const char* needle) {
+    if (!needle || !*needle) return false;
+    std::string h = haystack;
+    std::string n = needle;
+    for (auto& c : h) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    for (auto& c : n) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    return h.find(n) != std::string::npos;
+}
+
+char lookupChineseInitial(uint32_t cp) {
+    struct Entry { uint32_t cp; char init; };
+    static const Entry kTable[] = {
+        {0x4E00, 'Y'}, // 一
+        {0x4E07, 'W'}, // 万
+        {0x4E09, 'S'}, // 三
+        {0x4E0A, 'S'}, // 上
+        {0x4E0B, 'X'}, // 下
+        {0x4E2D, 'Z'}, // 中
+        {0x4E3B, 'Z'}, // 主
+        {0x4E4B, 'Z'}, // 之
+        {0x4E50, 'L'}, // 乐
+        {0x4E66, 'S'}, // 书
+        {0x4E91, 'Y'}, // 云
+        {0x4EA4, 'J'}, // 交
+        {0x4EAC, 'J'}, // 京
+        {0x4EBA, 'R'}, // 人
+        {0x4F01, 'Q'}, // 企
+        {0x4F18, 'Y'}, // 优
+        {0x4F1A, 'H'}, // 会
+        {0x4F4F, 'Z'}, // 住
+        {0x4F53, 'T'}, // 体
+        {0x4FDD, 'B'}, // 保
+        {0x4FE1, 'X'}, // 信
+        {0x5065, 'J'}, // 健
+        {0x5149, 'G'}, // 光
+        {0x5168, 'Q'}, // 全
+        {0x516C, 'G'}, // 公
+        {0x5174, 'X'}, // 兴
+        {0x519C, 'N'}, // 农
+        {0x521B, 'C'}, // 创
+        {0x534E, 'H'}, // 华
+        {0x535A, 'B'}, // 博
+        {0x5361, 'K'}, // 卡
+        {0x5373, 'J'}, // 即
+        {0x53D1, 'F'}, // 发
+        {0x53F0, 'T'}, // 台
+        {0x5408, 'H'}, // 合
+        {0x54D4, 'B'}, // 哔
+        {0x5546, 'S'}, // 商
+        {0x5609, 'J'}, // 嘉
+        {0x56FD, 'G'}, // 国
+        {0x5728, 'Z'}, // 在
+        {0x5730, 'D'}, // 地
+        {0x5916, 'W'}, // 外
+        {0x5927, 'D'}, // 大
+        {0x5929, 'T'}, // 天
+        {0x597D, 'H'}, // 好
+        {0x5B66, 'X'}, // 学
+        {0x5B89, 'A'}, // 安
+        {0x5B9D, 'B'}, // 宝
+        {0x5B9E, 'S'}, // 实
+        {0x5BA2, 'K'}, // 客
+        {0x5BB6, 'J'}, // 家
+        {0x5BC6, 'M'}, // 密
+        {0x5C0F, 'X'}, // 小
+        {0x5DE5, 'G'}, // 工
+        {0x5E02, 'S'}, // 市
+        {0x5E10, 'Z'}, // 帐
+        {0x5E73, 'P'}, // 平
+        {0x5E7F, 'G'}, // 广
+        {0x5E93, 'K'}, // 库
+        {0x5E97, 'D'}, // 店
+        {0x5EFA, 'J'}, // 建
+        {0x5F00, 'K'}, // 开
+        {0x5F71, 'Y'}, // 影
+        {0x5FAE, 'W'}, // 微
+        {0x5FEB, 'K'}, // 快
+        {0x601D, 'S'}, // 思
+        {0x6211, 'W'}, // 我
+        {0x6237, 'H'}, // 户
+        {0x624B, 'S'}, // 手
+        {0x6280, 'J'}, // 技
+        {0x6296, 'D'}, // 抖
+        {0x62DB, 'Z'}, // 招
+        {0x636E, 'J'}, // 据
+        {0x641C, 'S'}, // 搜
+        {0x652F, 'Z'}, // 支
+        {0x653F, 'Z'}, // 政
+        {0x6559, 'J'}, // 教
+        {0x6570, 'S'}, // 数
+        {0x65B0, 'X'}, // 新
+        {0x6613, 'Y'}, // 易
+        {0x667A, 'Z'}, // 智
+        {0x670D, 'F'}, // 服
+        {0x673A, 'J'}, // 机
+        {0x6781, 'J'}, // 极
+        {0x6821, 'X'}, // 校
+        {0x6D4B, 'C'}, // 测
+        {0x6D77, 'H'}, // 海
+        {0x6DD8, 'T'}, // 淘
+        {0x6EF4, 'D'}, // 滴
+        {0x706B, 'H'}, // 火
+        {0x7231, 'A'}, // 爱
+        {0x73AF, 'H'}, // 环
+        {0x7528, 'Y'}, // 用
+        {0x7535, 'D'}, // 电
+        {0x767E, 'B'}, // 百
+        {0x76F4, 'Z'}, // 直
+        {0x77E5, 'Z'}, // 知
+        {0x793E, 'S'}, // 社
+        {0x79D1, 'K'}, // 科
+        {0x7A0B, 'C'}, // 程
+        {0x7F51, 'W'}, // 网
+        {0x7F8E, 'M'}, // 美
+        {0x817E, 'T'}, // 腾
+        {0x827A, 'Y'}, // 艺
+        {0x8282, 'J'}, // 节
+        {0x8292, 'M'}, // 芒
+        {0x82F9, 'P'}, // 苹
+        {0x83DC, 'C'}, // 菜
+        {0x8682, 'M'}, // 蚂
+        {0x884C, 'H'}, // 行
+        {0x897F, 'X'}, // 西
+        {0x8D22, 'C'}, // 财
+        {0x8D26, 'Z'}, // 账
+        {0x8D44, 'Z'}, // 资
+        {0x8DEF, 'L'}, // 路
+        {0x8F6F, 'R'}, // 软
+        {0x90AE, 'Y'}, // 邮
+        {0x91D1, 'J'}, // 金
+        {0x94F6, 'Y'}, // 银
+        {0x95F2, 'X'}, // 闲
+        {0x963F, 'A'}, // 阿
+        {0x96C5, 'Y'}, // 雅
+        {0x97F3, 'Y'}, // 音
+        {0x9879, 'X'}, // 项
+        {0x98CE, 'F'}, // 风
+        {0x9A6C, 'M'}, // 马
+        {0x9AD8, 'G'}, // 高
+        {0x9C7C, 'Y'}, // 鱼
+    };
+    size_t lo = 0, hi = sizeof(kTable) / sizeof(kTable[0]);
+    while (lo < hi) {
+        size_t mid = lo + (hi - lo) / 2;
+        if (kTable[mid].cp == cp) return kTable[mid].init;
+        if (kTable[mid].cp < cp) lo = mid + 1;
+        else hi = mid;
+    }
+    return '#';
+}
+
+char getInitialLetter(const std::string& text) {
+    size_t i = 0;
+    while (i < text.size() && (text[i] == ' ' || text[i] == '\t')) ++i;
+    if (i >= text.size()) return '#';
+
+    unsigned char c = static_cast<unsigned char>(text[i]);
+    if (c >= 'a' && c <= 'z') return static_cast<char>(c - 'a' + 'A');
+    if (c >= 'A' && c <= 'Z') return static_cast<char>(c);
+
+    // 3-byte UTF-8 Chinese character (U+0800 .. U+FFFF)
+    if ((c & 0xF0) == 0xE0 && i + 2 < text.size()) {
+        uint32_t cp = ((static_cast<uint32_t>(c & 0x0F)) << 12) |
+                      ((static_cast<uint32_t>(static_cast<unsigned char>(text[i + 1]) & 0x3F)) << 6) |
+                      static_cast<uint32_t>(static_cast<unsigned char>(text[i + 2]) & 0x3F);
+        return lookupChineseInitial(cp);
+    }
+    return '#';
+}
+} // namespace
+
+CardputerView::CardputerView()
+    : screenOffsetX_(0.0f, &lilt::Springs::Smooth),
+      screenOffsetY_(0.0f, &lilt::Springs::Smooth),
+      topBarTitleX_(0.0f, &lilt::Springs::Smooth),
+      imeBadgePop_(0.0f, &lilt::Springs::ChipSpring),
+      cardOffsetX_(0.0f, &lilt::Springs::Default),
+      errorShakeX_(0.0f, &lilt::Springs::Bouncy),
+      imeSheetY_(45.0f, &lilt::Springs::Smooth),
+      scrollThumbY_(0.0f, &lilt::Springs::Snappy),
+      scrollThumbH_(16.0f, &lilt::Springs::Snappy),
+      chipIndicatorX_(0.0f, &lilt::Springs::ChipSpring),
+      okFillProgress_(0.0f, &lilt::Springs::ChipSpring),
+      subMsgResult_(0.0f, &lilt::Springs::Snappy) {
+    imeBadgePop_.setPrecision(0.01f);
+    okFillProgress_.setPrecision(0.01f);
+    subMsgResult_.setPrecision(0.01f);
+    for (size_t i = 0; i < MAX_WAVE_ROWS; ++i) {
+        waveSprings_[i] = lilt::Springs::Default;
+        rowOffsets_[i].setSpring(&waveSprings_[i]);
+    }
+}
+
 void CardputerView::initialize() {
     Display = &M5Cardputer.Display;
-    Display->setRotation(1);
+    Display->setRotation(0);
     Display->fillScreen(BACKGROUND_COLOR);
 
     Canvas.createSprite(240, 135);
     Canvas.setTextColor(TEXT_COLOR);
     Canvas.setTextDatum(middle_center);
     Canvas.setFont(&fonts::efontCN_14);
+    lastFrameMs_ = millis();
 }
 
 void CardputerView::pushCanvas() {
     Canvas.pushSprite(Display, 0, 0);
 }
 
-void CardputerView::welcome(uint8_t defaultBrightness) {
+bool CardputerView::isAnimating() const {
+    if (lilt::Scheduler::busy()) return true;
+    if (activeScreen_ == ActiveScreen::Welcome) return true;
+    if (activeScreen_ == ActiveScreen::VerticalSimple || activeScreen_ == ActiveScreen::VerticalDetailed) {
+        if (marquee_.animating()) return true;
+    }
+    if (activeScreen_ == ActiveScreen::SubMessage && subMsgCache_.kind == SubMsgKind::Loading) {
+        return true;
+    }
+    if (activeScreen_ == ActiveScreen::StringPrompt) {
+        return true; // Caret blink
+    }
+    return false;
+}
+
+void CardputerView::stepClockAndAnimations() {
+    uint32_t now = millis();
+    float dt = (lastFrameMs_ == 0) ? 0.016f : (static_cast<float>(now - lastFrameMs_) / 1000.0f);
+    lastFrameMs_ = now;
+    if (dt < 0.001f) dt = 0.001f;
+    if (dt > 0.05f) dt = 0.05f;
+
+    continuousTimer_ += dt;
+    lilt::Scheduler::step(dt);
+
+    if ((activeScreen_ == ActiveScreen::VerticalSimple || activeScreen_ == ActiveScreen::VerticalDetailed) &&
+        !vertCache_.options.empty() && vertCache_.selectedIndex < vertCache_.options.size()) {
+        int maxWidth = Canvas.width() - 30;
+        const std::string& curText = vertCache_.options[vertCache_.selectedIndex];
+        int textW = Canvas.textWidth(curText.c_str());
+        float overflow = static_cast<float>(textW - maxWidth);
+        marquee_.update(dt, overflow > 0.0f ? (overflow + lilt::Marquee::GAP) : 0.0f, true);
+    }
+}
+
+void CardputerView::animateFrame() {
+    stepClockAndAnimations();
+    renderFrame(true);
+}
+
+void CardputerView::triggerTransition(int direction) {
+    if (direction == 2) {
+        // Sheet rise from bottom
+        screenOffsetX_.jump(0.0f);
+        screenOffsetY_.jump(105.0f);
+        screenOffsetY_.set(0.0f);
+        cursor_.leap();
+    } else if (direction > 0) {
+        // SlideLeft: new screen enters from right
+        screenOffsetY_.jump(0.0f);
+        screenOffsetX_.jump(160.0f);
+        screenOffsetX_.set(0.0f);
+        cursor_.leap();
+    } else if (direction < 0) {
+        // SlideRight: returning screen enters from left 1/3
+        screenOffsetY_.jump(0.0f);
+        screenOffsetX_.jump(-80.0f);
+        screenOffsetX_.set(0.0f);
+        cursor_.leap();
+    }
+}
+
+void CardputerView::triggerPressFeedback() {
+    cursor_.triggerPressRelease();
+}
+
+void CardputerView::triggerNudge(float dx, float dy) {
+    cursor_.nudge(dx, dy);
+    if (dx != 0.0f) {
+        cardOffsetX_.bump(dx * 0.8f);
+    }
+}
+
+void CardputerView::triggerBoundaryBump(int dir) {
+    float push = static_cast<float>(dir) * -10.0f;
+    for (size_t i = 0; i < MAX_WAVE_ROWS; ++i) {
+        waveSprings_[i] = {
+            lilt::Springs::Default.response * (1.0f + 0.12f * static_cast<float>(i)),
+            lilt::Springs::Default.damping,
+            false
+        };
+        rowOffsets_[i].setSpring(&waveSprings_[i]);
+        rowOffsets_[i].bump(push);
+    }
+    cursor_.nudge(0.0f, static_cast<float>(dir) * 3.0f);
+}
+
+void CardputerView::triggerErrorShake() {
+    errorShakeX_.kick(-260.0f);
+    cursor_.nudge(-8.0f, 0.0f);
+}
+
+void CardputerView::playQuickFeedback(uint16_t durationMs) {
+    uint32_t start = millis();
+    while (millis() - start < durationMs) {
+        if (!isAnimating()) break;
+        animateFrame();
+        delay(2);
+    }
+}
+
+void CardputerView::renderFrame(bool push) {
     Canvas.fillScreen(BACKGROUND_COLOR);
 
+    switch (activeScreen_) {
+        case ActiveScreen::Welcome:
+            renderWelcome();
+            break;
+        case ActiveScreen::HorizontalIcons:
+            renderHorizontalWithIcons();
+            break;
+        case ActiveScreen::HorizontalNoIcons:
+            renderHorizontalWithoutIcons();
+            break;
+        case ActiveScreen::VerticalSimple:
+            renderVerticalSimple();
+            break;
+        case ActiveScreen::VerticalDetailed:
+            renderVerticalDetailed();
+            break;
+        case ActiveScreen::Value:
+            renderValue();
+            break;
+        case ActiveScreen::SubMessage:
+            renderSubMessage();
+            break;
+        case ActiveScreen::StringPrompt:
+            renderStringPrompt();
+            break;
+        case ActiveScreen::Confirmation:
+            renderConfirmation();
+            break;
+        case ActiveScreen::UsbKeyboard:
+            renderUsbKeyboard();
+            break;
+        case ActiveScreen::None:
+        default:
+            break;
+    }
+
+    bool hasTopBarContent = !topBarCache_.title.empty() || topBarCache_.submenu || topBarCache_.searchBar || topBarCache_.showBattery;
+    if (topBarCache_.valid && activeScreen_ != ActiveScreen::Welcome &&
+        (activeScreen_ != ActiveScreen::HorizontalIcons || hasTopBarContent)) {
+        renderTopBar();
+    }
+
+    if (activeScreen_ == ActiveScreen::HorizontalIcons ||
+        activeScreen_ == ActiveScreen::HorizontalNoIcons ||
+        activeScreen_ == ActiveScreen::VerticalSimple ||
+        activeScreen_ == ActiveScreen::VerticalDetailed ||
+        activeScreen_ == ActiveScreen::Confirmation ||
+        activeScreen_ == ActiveScreen::StringPrompt) {
+        drawAnimatedCursor();
+    }
+
+    if (push) {
+        pushCanvas();
+    }
+}
+
+void CardputerView::drawAnimatedCursor() {
+    float cx, cy, cw, ch;
+    if (!cursor_.getRect(cx, cy, cw, ch)) return;
+    int rx = roundPx(cx);
+    int ry = roundPx(cy);
+    int rw = roundPx(cw);
+    int rh = roundPx(ch);
+    if (rw < 2 || rh < 2) return;
+
+    int rad = DEFAULT_ROUND_RECT;
+    if (rad > rw / 2) rad = rw / 2;
+    if (rad > rh / 2) rad = rh / 2;
+    // Bold 2px theme-colored cursor
+    Canvas.drawRoundRect(rx, ry, rw, rh, rad, PRIMARY_COLOR);
+    if (rw > 4 && rh > 4) {
+        Canvas.drawRoundRect(rx + 1, ry + 1, rw - 2, rh - 2, rad > 0 ? rad - 1 : 0, PRIMARY_COLOR);
+    }
+}
+
+void CardputerView::welcome(uint8_t defaultBrightness) {
+    activeScreen_ = ActiveScreen::Welcome;
+    topBarCache_.valid = false;
+    cursor_.hide();
+    continuousTimer_ = 0.0f;
+
+    // Staggered entrance wave for welcome lines
+    for (size_t i = 0; i < 5; ++i) {
+        waveSprings_[i] = {
+            lilt::Springs::Smooth.response * (1.0f + 0.18f * static_cast<float>(i)),
+            lilt::Springs::Smooth.damping,
+            false
+        };
+        rowOffsets_[i].setSpring(&waveSprings_[i]);
+        rowOffsets_[i].jump(22.0f + static_cast<float>(i) * 10.0f);
+        rowOffsets_[i].set(0.0f);
+    }
+
+    setBrightness(defaultBrightness);
+    lastFrameMs_ = millis();
+    renderFrame(true);
+}
+
+void CardputerView::renderWelcome() {
+    int ox = roundPx(screenOffsetX_.get());
+    int oy = roundPx(screenOffsetY_.get());
+
     // Box frame for about
-    Canvas.drawRoundRect(10, 10, Canvas.width() - 20, Canvas.height() - 20, DEFAULT_ROUND_RECT, PRIMARY_COLOR);
+    Canvas.drawRoundRect(10 + ox, 10 + oy, Canvas.width() - 20, Canvas.height() - 20, DEFAULT_ROUND_RECT, PRIMARY_COLOR);
 
     std::string title = "Password Manager";
     Canvas.setTextColor(TEXT_COLOR);
     Canvas.setTextSize(2);
-    Canvas.setCursor(getCenterOffset(title), 25);
+    Canvas.setCursor(getCenterOffset(title) + ox, 25 + oy + roundPx(rowOffsets_[0].get()));
     Canvas.printf(title.c_str());
 
     Canvas.setTextSize(1.2);
     Canvas.setTextColor(PRIMARY_COLOR);
-    
-    // Reformatted info in the center
+
     std::string text1 = "Original: geo-tp";
-    Canvas.setCursor(getCenterOffset(text1), 50);
+    Canvas.setCursor(getCenterOffset(text1) + ox, 50 + oy + roundPx(rowOffsets_[1].get()));
     Canvas.printf(text1.c_str());
-    
+
     std::string text2 = "Fork: nongxl";
-    Canvas.setCursor(getCenterOffset(text2), 65);
+    Canvas.setCursor(getCenterOffset(text2) + ox, 65 + oy + roundPx(rowOffsets_[2].get()));
     Canvas.printf(text2.c_str());
 
     std::string text3 = "Version 1.0";
-    Canvas.setCursor(getCenterOffset(text3), 85);
+    Canvas.setCursor(getCenterOffset(text3) + ox, 85 + oy + roundPx(rowOffsets_[3].get()));
     Canvas.setTextColor(TEXT_COLOR);
     Canvas.printf(text3.c_str());
 
-    // Press any key to return
-    Canvas.setTextColor(PRIMARY_COLOR);
+    // Breathing pulse on "Press any key"
+    float pulse = 0.5f + 0.5f * sinf(continuousTimer_ * 4.2f);
+    uint16_t promptColor = (pulse > 0.35f) ? PRIMARY_COLOR : TEXT_COLOR;
+    Canvas.setTextColor(promptColor);
     std::string text4 = I18n::tr("Press any key");
-    Canvas.setCursor(getCenterOffset(text4), 110);
+    Canvas.setCursor(getCenterOffset(text4) + ox, 110 + oy + roundPx(rowOffsets_[4].get() + (pulse - 0.5f) * 2.0f));
     Canvas.setTextSize(1.4);
     Canvas.printf(text4.c_str());
-
-    setBrightness(defaultBrightness);
-    pushCanvas();
+    Canvas.setTextSize(TEXT_MEDIUM);
 }
 
 void CardputerView::topBar(const std::string& title, bool submenu, bool searchBar, bool showBattery) {
+    if (topBarCache_.valid && topBarCache_.title != title) {
+        topBarTitleX_.shift(16.0f);
+    }
+    IME& ime = IME::getInstance();
+    bool imeAct = ime.active();
+    if (imeAct != prevImeActive_) {
+        imeBadgePop_.jump(0.0f);
+        imeBadgePop_.set(1.0f);
+        prevImeActive_ = imeAct;
+    }
+
+    topBarCache_.valid = true;
+    topBarCache_.title = title;
+    topBarCache_.submenu = submenu;
+    topBarCache_.searchBar = searchBar;
+    topBarCache_.showBattery = showBattery;
+
+    if (activeScreen_ == ActiveScreen::None) {
+        clearTopBar();
+        renderTopBar();
+    }
+}
+
+void CardputerView::renderTopBar() {
+    clearTopBar();
     uint8_t marginX = 4;
     uint8_t marginY = 14;
-    int offsetX; // for text align
-    size_t limiter; // char limitation
-    float sizeText; // pixels offset depending on text size
+    int offsetX;
+    int titleShift = roundPx(topBarTitleX_.get());
+    int screenShift = roundPx(screenOffsetX_.get() * 0.15f);
 
-    clearTopBar();
     Canvas.setTextSize(TEXT_MEDIUM);
 
-    if (submenu) {
-        drawSubMenuReturn(marginX+3, marginY); // for return <
-        limiter = 20; // limit string size
-    } else {
-        limiter = 16;
+    if (topBarCache_.submenu) {
+        drawSubMenuReturn(marginX + 3 + screenShift, marginY);
     }
-    
-    if (searchBar) {
+
+    if (topBarCache_.searchBar) {
         Canvas.setTextColor(TEXT_COLOR);
 
-        int maxWidth = Canvas.width() - 80; // reserve space for search icon and left status indicator
-        std::string searchQuery = title.empty() ? I18n::tr("Type to search") : truncateStringToWidth(title, maxWidth);
-        drawSearchIcon(Canvas.width() - 20, marginY-2, 10, PRIMARY_COLOR);
-        
+        int maxWidth = Canvas.width() - 80;
+        std::string searchQuery = topBarCache_.title.empty() ? I18n::tr("Type to search") : truncateStringToWidth(topBarCache_.title, maxWidth);
+        drawSearchIcon(Canvas.width() - 20, marginY - 2, 10, PRIMARY_COLOR);
+
         int textWidth = Canvas.textWidth(searchQuery.c_str());
         offsetX = (Canvas.width() - textWidth) / 2;
-        
-        // Ensure leftmost visual alignment stays clear of screen physical border
         if (offsetX < 36) {
             offsetX = 36;
         }
 
-        Canvas.setCursor(offsetX, marginY);
+        Canvas.setCursor(offsetX + titleShift, marginY);
         Canvas.printf(searchQuery.c_str());
 
-        // Draw IME status indicator (e.g., [拼] or [EN]) tight to the left of the query text
         IME& ime = IME::getInstance();
         int indicatorX = offsetX - 28;
         int indicatorY = marginY;
         Canvas.setTextSize(TEXT_MEDIUM);
         if (ime.active()) {
             Canvas.setTextColor(PRIMARY_COLOR);
-            const char* indicator = (ime.scheme() == IME::WUBI) ? "[五]" : 
+            const char* indicator = (ime.scheme() == IME::WUBI) ? "[五]" :
                                    (ime.scheme() == IME::PINYIN) ? "[拼]" : "[双]";
             Canvas.drawString(indicator, indicatorX, indicatorY);
+            // ChipSpring pop underline under active IME badge
+            int barW = roundPx(20.0f * imeBadgePop_.get());
+            if (barW > 1) {
+                Canvas.fillRect(indicatorX - barW / 2, indicatorY + 8, barW, 2, PRIMARY_COLOR);
+            }
         } else {
-            Canvas.setTextColor(0x7BEF); // Gray color
+            Canvas.setTextColor(0x7BEF);
             Canvas.drawString("[EN]", indicatorX, indicatorY);
         }
     } else {
         Canvas.setTextColor(TEXT_COLOR);
         Canvas.setTextSize(TEXT_WIDE);
-        
-        int maxWidth = submenu ? 190 : 220;
-        if (showBattery) {
-            maxWidth = submenu ? 150 : 180;
+
+        int maxWidth = topBarCache_.submenu ? 190 : 220;
+        if (topBarCache_.showBattery) {
+            maxWidth = topBarCache_.submenu ? 150 : 180;
         }
 
-        std::string truncatedTitle = truncateStringToWidth(title, maxWidth);
+        std::string truncatedTitle = truncateStringToWidth(topBarCache_.title, maxWidth);
         int textWidth = Canvas.textWidth(truncatedTitle.c_str());
         offsetX = (Canvas.width() - textWidth) / 2;
 
-        if (showBattery && (offsetX + textWidth > 204)) {
+        if (topBarCache_.showBattery && (offsetX + textWidth > 204)) {
             offsetX = 204 - textWidth;
         }
-        if (submenu && offsetX < 25) {
-            offsetX = 25; // Don't overlap with '<'
+        if (topBarCache_.submenu && offsetX < 25) {
+            offsetX = 25;
         }
-        Canvas.setCursor(offsetX, marginY);
+        Canvas.setCursor(offsetX + titleShift, marginY);
         Canvas.printf(truncatedTitle.c_str());
     }
 
-    if (showBattery) {
+    if (topBarCache_.showBattery) {
         int batteryWidth = 24;
         int batteryHeight = 11;
-        int bx = Canvas.width() - 5 - batteryWidth - 2; // 209
-        int by = (TOP_BAR_HEIGHT - batteryHeight) / 2; // 9
-        
+        int bx = Canvas.width() - 5 - batteryWidth - 2;
+        int by = (TOP_BAR_HEIGHT - batteryHeight) / 2;
+
         int level = getFilteredBatteryLevel();
-        
+
         uint16_t color;
         if (level >= 60) {
-            color = 0x2E64; // 柔和绿 (与 TFT_GREEN = 0x07E0 类似但更柔和)
+            color = 0x2E64;
         } else if (level >= 20) {
-            color = 0xFDE0; // 黄色
+            color = 0xFDE0;
         } else {
-            color = 0xF800; // 红色
+            color = 0xF800;
         }
-        
-        // 绘制电池外框
+
         Canvas.drawRoundRect(bx, by, batteryWidth, batteryHeight, 1, color);
-        // 绘制电池正极
         Canvas.fillRoundRect(bx + batteryWidth, by + 3, 2, batteryHeight - 6, 1, color);
-        
-        // 绘制电量数字
+
         Canvas.setTextColor(color);
-        Canvas.setFont(&fonts::Font0); // 切换为LovyanGFX原生的ASCII 8px字体
-        Canvas.setTextSize(1.0); 
+        Canvas.setFont(&fonts::Font0);
+        Canvas.setTextSize(1.0);
         char valStr[8];
         snprintf(valStr, sizeof(valStr), "%d", level);
         int tw = Canvas.textWidth(valStr);
         int tx = bx + (batteryWidth - tw) / 2;
-        int ty = by + 5; // 8px高字体在11px高外框中居中定位
+        int ty = by + 5;
         Canvas.setCursor(tx, ty);
         Canvas.printf(valStr);
-        Canvas.setFont(&fonts::efontCN_14); // 恢复中文字体
+        Canvas.setFont(&fonts::efontCN_14);
     }
 }
 
@@ -178,63 +600,140 @@ void CardputerView::horizontalSelection(
     const std::string& description2,
     const std::vector<std::string>& icons) {
 
+    int dir = 0;
+    if (prevHorizIndex_ >= 0 && !options.empty() && prevHorizIndex_ != static_cast<int>(selectedIndex)) {
+        int n = static_cast<int>(options.size());
+        if ((prevHorizIndex_ + 1) % n == static_cast<int>(selectedIndex)) {
+            dir = 1;
+        } else if ((prevHorizIndex_ - 1 + n) % n == static_cast<int>(selectedIndex)) {
+            dir = -1;
+        } else {
+            dir = (static_cast<int>(selectedIndex) > prevHorizIndex_) ? 1 : -1;
+        }
+    }
+    prevHorizIndex_ = static_cast<int>(selectedIndex);
+
+    uint16_t oldSelected = horizCache_.selectedIndex;
+    horizCache_.options = options;
+    horizCache_.description1 = description1;
+    horizCache_.description2 = description2;
+    horizCache_.icons = icons;
+
+    if (dir != 0) {
+        horizCache_.prevSelectedIndex = oldSelected;
+        horizCache_.hasExiting = true;
+        horizCache_.slideDir = dir;
+        cardOffsetX_.jump(static_cast<float>(dir) * 240.0f);
+        cardOffsetX_.set(0.0f);
+        cursor_.nudge(static_cast<float>(dir) * 5.0f, 0.0f);
+    } else {
+        horizCache_.hasExiting = false;
+        horizCache_.slideDir = 0;
+    }
+    horizCache_.selectedIndex = selectedIndex;
+
     if (icons.empty()) {
         horizontalSelectionWithoutIcons(options, selectedIndex, description1, description2);
     } else {
         horizontalSelectionWithIcons(options, selectedIndex, icons);
     }
+
+    // ChipSpring page indicator target
+    if (!options.empty()) {
+        int count = static_cast<int>(options.size());
+        int totalW = count * 10 - 4;
+        int startX = (Canvas.width() - totalW) / 2;
+        chipIndicatorX_.set(static_cast<float>(startX + static_cast<int>(selectedIndex) * 10));
+    }
+
+    lastFrameMs_ = millis();
+    renderFrame(true);
 }
 
 void CardputerView::horizontalSelectionWithIcons(
     const std::vector<std::string>& options,
     uint16_t selectedIndex,
     const std::vector<std::string>& icons) {
+    activeScreen_ = ActiveScreen::HorizontalIcons;
+    cursor_.moveTo(38.0f, 93.0f, static_cast<float>(Canvas.width() - 77), 35.0f);
+}
 
-    // Clear
-    clearMainView(5);
+void CardputerView::drawHorizontalIconByName(const std::string& name, int ox, int sy) {
+    if (name == I18n::tr("Create Vault")) {
+        drawFileIcon(92 + ox, 10 + sy);
+    } else if (name == I18n::tr("Open Vault")) {
+        drawVaultIcon(86 + ox, 10 + sy);
+    } else if (name == I18n::tr("SD Vault") || name == I18n::tr("Export to SD")) {
+        drawSdCardIcon(90 + ox, 10 + sy);
+    } else if (name == I18n::tr("NVS Vault")) {
+        drawNvsIcon(86 + ox, 10 + sy);
+    } else if (name == I18n::tr("Import CSV")) {
+        drawCsvImportIcon(90 + ox, 10 + sy);
+    } else if (name == I18n::tr("Keyboard")) {
+        drawKeyboardIcon(90 + ox, 10 + sy);
+    } else if (name == I18n::tr("Settings")) {
+        drawSettingsIcon(80 + ox, 5 + sy);
+    } else if (name == I18n::tr("New Password")) {
+        drawPlusIcon(120 + ox, 47 + sy);
+    } else if (name == I18n::tr("Del Password")) {
+        drawMinusIcon(120 + ox, 47 + sy);
+    } else if (name == I18n::tr("My Passwords")) {
+        drawLockIcon(120 + ox, 78 + sy);
+    }
+}
 
-    // Icon
-    if (options[selectedIndex] == I18n::tr("Create Vault")) {
-        drawFileIcon();
-    } else if (options[selectedIndex] == I18n::tr("Open Vault")) {
-        drawVaultIcon();
-    } else if (options[selectedIndex] == I18n::tr("SD Vault")) {
-        drawSdCardIcon();
-    } else if (options[selectedIndex] == I18n::tr("Import CSV")) {
-        drawCsvImportIcon();
-    } else if (options[selectedIndex] == I18n::tr("Keyboard")) {
-        drawKeyboardIcon();
-    } else if (options[selectedIndex] == I18n::tr("Settings")) {
-        drawSettingsIcon();
-    } else if (options[selectedIndex] == I18n::tr("New Password")) {
-        drawPlusIcon();
-    } else if (options[selectedIndex] == I18n::tr("Del Password")) {
-        drawMinusIcon();
-    } else if (options[selectedIndex] == I18n::tr("My Passwords")) {
-        drawLockIcon();
+void CardputerView::renderHorizontalWithIcons() {
+    if (horizCache_.options.empty()) return;
+    const auto& options = horizCache_.options;
+    uint16_t selectedIndex = horizCache_.selectedIndex;
+
+    int sx = roundPx(screenOffsetX_.get());
+    int sy = roundPx(screenOffsetY_.get());
+    float cxF = cardOffsetX_.get();
+    int cx = roundPx(cxF);
+    int oxIn = sx + cx;
+
+    // Exiting item slides out in opposite direction while incoming slides in
+    if (horizCache_.hasExiting && horizCache_.slideDir != 0 && !cardOffsetX_.settled() &&
+        horizCache_.prevSelectedIndex < options.size()) {
+        int oxOut = sx + cx - horizCache_.slideDir * 240;
+        drawHorizontalIconByName(options[horizCache_.prevSelectedIndex], oxOut, sy);
     }
 
-    // Name box
-    Canvas.fillRoundRect(38, 93, Canvas.width() - 77, 35, DEFAULT_ROUND_RECT, RECT_COLOR_DARK);
-    Canvas.drawRoundRect(38, 93, Canvas.width() - 77, 35, DEFAULT_ROUND_RECT, PRIMARY_COLOR);
+    drawHorizontalIconByName(options[selectedIndex], oxIn, sy);
 
-    // Name
+    // Name box background (border is rendered by lilt::Cursor)
+    Canvas.fillRoundRect(38 + sx, 93 + sy, Canvas.width() - 77, 35, DEFAULT_ROUND_RECT, RECT_COLOR_DARK);
+
+    // Clip name text strictly inside the name box so sliding text never flashes at screen edges
+    Canvas.setClipRect(40 + sx, 94 + sy, Canvas.width() - 81, 33);
+    auto oldDatum = Canvas.getTextDatum();
+    Canvas.setTextDatum(middle_center);
     Canvas.setTextSize(TEXT_BIG);
     Canvas.setTextColor(TEXT_COLOR);
-    Canvas.setCursor(getCenterOffset(options[selectedIndex]), 110);
-    Canvas.printf(options[selectedIndex].c_str());
+    if (horizCache_.hasExiting && horizCache_.slideDir != 0 && !cardOffsetX_.settled() &&
+        horizCache_.prevSelectedIndex < options.size()) {
+        int oxOut = sx + cx - horizCache_.slideDir * 240;
+        Canvas.drawString(options[horizCache_.prevSelectedIndex].c_str(), 120 + oxOut, 110 + sy);
+    }
+    Canvas.drawString(options[selectedIndex].c_str(), 120 + oxIn, 110 + sy);
+    Canvas.setTextDatum(oldDatum);
+    Canvas.clearClipRect();
 
-    // Arrows for navigation
-    Canvas.setTextColor(RECT_COLOR_DARK);
-    Canvas.setCursor(17, 50);
-    Canvas.printf("<");
-    Canvas.setCursor(Canvas.width() - 30, 50);
-    Canvas.printf(">");
+    // Page indicator pills at bottom
+    int count = static_cast<int>(options.size());
+    if (count > 1) {
+        int totalW = count * 10 - 4;
+        int startX = (Canvas.width() - totalW) / 2 + sx;
+        int py = 131 + sy;
+        for (int i = 0; i < count; ++i) {
+            Canvas.fillRoundRect(startX + i * 10, py, 6, 2, 1, RECT_COLOR_DARK);
+        }
+        Canvas.fillRoundRect(roundPx(chipIndicatorX_.get()) + sx, py, 6, 2, 1, PRIMARY_COLOR);
+    }
 
-    // Reset text color to default
     Canvas.setTextColor(PRIMARY_COLOR);
     Canvas.setTextSize(TEXT_MEDIUM);
-    pushCanvas();
 }
 
 void CardputerView::horizontalSelectionWithoutIcons(
@@ -242,41 +741,47 @@ void CardputerView::horizontalSelectionWithoutIcons(
     uint16_t selectedIndex,
     const std::string& description1,
     const std::string& description2) {
+    activeScreen_ = ActiveScreen::HorizontalNoIcons;
+    cursor_.moveTo(40.0f, 63.0f, static_cast<float>(Canvas.width() - 80), 35.0f);
+}
 
-    // Clear
-    clearMainView(5);
+void CardputerView::renderHorizontalWithoutIcons() {
+    if (horizCache_.options.empty()) return;
+    int sx = roundPx(screenOffsetX_.get());
+    int sy = roundPx(screenOffsetY_.get());
+    int cx = roundPx(cardOffsetX_.get());
+
+    Canvas.setClipRect(0, TOP_BAR_HEIGHT - 5, Canvas.width(), Canvas.height() - (TOP_BAR_HEIGHT - 5));
 
     // Box frame
-    Canvas.drawRoundRect(10, 35, Canvas.width() - 20, 90, DEFAULT_ROUND_RECT, PRIMARY_COLOR);
+    Canvas.drawRoundRect(10 + sx, 35 + sy, Canvas.width() - 20, 90, DEFAULT_ROUND_RECT, PRIMARY_COLOR);
 
     // Infos
     Canvas.setTextSize(TEXT_WIDE);
     Canvas.setTextColor(PRIMARY_COLOR);
-    Canvas.setCursor(getCenterOffset(description1), 48);
-    Canvas.printf(description1.c_str());
-    Canvas.setCursor(getCenterOffset(description2), 113);
-    Canvas.printf(description2.c_str());
+    Canvas.setCursor(getCenterOffset(horizCache_.description1) + sx, 48 + sy);
+    Canvas.printf(horizCache_.description1.c_str());
+    Canvas.setCursor(getCenterOffset(horizCache_.description2) + sx, 113 + sy);
+    Canvas.printf(horizCache_.description2.c_str());
 
-    // Name box
-    Canvas.fillRoundRect(40, 63, Canvas.width() - 80, 35, DEFAULT_ROUND_RECT, RECT_COLOR_DARK);
-    Canvas.drawRoundRect(40, 63, Canvas.width() - 80, 35, DEFAULT_ROUND_RECT, RECT_COLOR_LIGHT);
+    // Name box background
+    Canvas.fillRoundRect(40 + sx, 63 + sy, Canvas.width() - 80, 35, DEFAULT_ROUND_RECT, RECT_COLOR_DARK);
 
     // Name
     Canvas.setTextSize(TEXT_WIDE);
     Canvas.setTextColor(TEXT_COLOR);
-    Canvas.setCursor(getCenterOffset(options[selectedIndex]), 80);
-    Canvas.printf(options[selectedIndex].c_str());
+    Canvas.setCursor(getCenterOffset(horizCache_.options[horizCache_.selectedIndex]) + sx + cx, 80 + sy);
+    Canvas.printf(horizCache_.options[horizCache_.selectedIndex].c_str());
 
     // Arrows for navigation
-    Canvas.setCursor(20, 78);
+    Canvas.setCursor(20 + sx, 78 + sy);
     Canvas.printf("<");
-    Canvas.setCursor(Canvas.width() - 27, 78);
+    Canvas.setCursor(Canvas.width() - 27 + sx, 78 + sy);
     Canvas.printf(">");
 
-    // Reset text color to default
+    Canvas.clearClipRect();
     Canvas.setTextColor(PRIMARY_COLOR);
     Canvas.setTextSize(TEXT_MEDIUM);
-    pushCanvas();
 }
 
 void CardputerView::verticalSelection(
@@ -288,104 +793,288 @@ void CardputerView::verticalSelection(
     bool visibleMention) {
 
     IME& ime = IME::getInstance();
+    bool composing = ime.active() && ime.composing();
+    if (composing != prevImeComposing_) {
+        imeSheetY_.set(composing ? 0.0f : 45.0f);
+        prevImeComposing_ = composing;
+    }
+
+    size_t prevScrollTop = vertCache_.scrollTop;
+    bool listChanged = (prevVertCount_ != options.size());
+    int prevIdx = prevVertIndex_;
+
+    vertCache_.options = options;
+    vertCache_.selectedIndex = selectedIndex;
+    vertCache_.visibleRows = visibleRows;
+    vertCache_.optionLabels = optionLabels;
+    vertCache_.shortcuts = shortcuts;
+    vertCache_.visibleMention = visibleMention;
 
     if (options.empty()) {
-        clearMainView();
-        Canvas.setTextSize(TEXT_BIG);
-        Canvas.fillRoundRect(48, 59, 142, 36, DEFAULT_ROUND_RECT, RECT_COLOR_DARK);
-        Canvas.drawRoundRect(48, 59, 142, 36, DEFAULT_ROUND_RECT, PRIMARY_COLOR);
-        Canvas.drawCenterString(I18n::tr("No results").c_str(), 120, 70);
-        
-        if (!(ime.active() && ime.composing())) {
-            pushCanvas();
-            return;
-        }
+        vertCache_.scrollTop = 0;
+        prevVertIndex_ = -1;
+        prevVertCount_ = 0;
+        prevVertSelectedText_.clear();
+        activeScreen_ = optionLabels.empty() ? ActiveScreen::VerticalSimple : ActiveScreen::VerticalDetailed;
+        cursor_.hide();
+        lastFrameMs_ = millis();
+        renderFrame(true);
+        return;
+    }
+
+    // Continuous smooth viewport tracking (like lilt Scroll.Reveal)
+    if (listChanged || vertCache_.scrollTop >= options.size()) {
+        vertCache_.scrollTop = (selectedIndex / visibleRows) * visibleRows;
     } else {
-        if (!optionLabels.empty()) {
-            verticalSelectionWithLabelsAndShortcuts(options, selectedIndex, visibleRows, optionLabels, shortcuts, visibleMention);
-        } else {
-            verticalSelectionSimple(options, selectedIndex, visibleRows);
+        if (selectedIndex < vertCache_.scrollTop) {
+            vertCache_.scrollTop = selectedIndex;
+        } else if (selectedIndex >= vertCache_.scrollTop + visibleRows) {
+            vertCache_.scrollTop = selectedIndex - visibleRows + 1;
+        }
+    }
+    if (options.size() > visibleRows && vertCache_.scrollTop > options.size() - visibleRows) {
+        vertCache_.scrollTop = options.size() - visibleRows;
+    }
+
+    // Wave stagger on scroll change
+    int scrollDeltaRows = static_cast<int>(vertCache_.scrollTop) - static_cast<int>(prevScrollTop);
+    int focusRow = static_cast<int>(selectedIndex) - static_cast<int>(vertCache_.scrollTop);
+    if (scrollDeltaRows != 0 && !listChanged) {
+        float deltaPx = static_cast<float>(scrollDeltaRows) * 26.0f;
+        for (size_t r = 0; r < visibleRows && r < MAX_WAVE_ROWS; ++r) {
+            int k = std::abs(static_cast<int>(r) - focusRow);
+            if (k >= static_cast<int>(MAX_WAVE_ROWS)) k = MAX_WAVE_ROWS - 1;
+            waveSprings_[k] = {
+                lilt::Springs::Default.response * (1.0f + 0.20f * static_cast<float>(k)),
+                lilt::Springs::Default.damping,
+                false
+            };
+            rowOffsets_[r].setSpring(&waveSprings_[k]);
+            rowOffsets_[r].shift(deltaPx);
+        }
+    } else if (listChanged) {
+        for (size_t r = 0; r < visibleRows && r < MAX_WAVE_ROWS; ++r) {
+            waveSprings_[r] = {
+                lilt::Springs::Default.response * (1.0f + 0.14f * static_cast<float>(r)),
+                lilt::Springs::Default.damping,
+                false
+            };
+            rowOffsets_[r].setSpring(&waveSprings_[r]);
+            rowOffsets_[r].jump(14.0f + static_cast<float>(r) * 6.0f);
+            rowOffsets_[r].set(0.0f);
         }
     }
 
-    if (ime.active() && ime.composing()) {
-        // Clear bottom client area from Y=92
-        Canvas.fillRect(0, 92, Canvas.width(), Canvas.height() - 92, BACKGROUND_COLOR);
-
-        auto oldDatum = Canvas.getTextDatum();
-        Canvas.setTextDatum(top_left);
-
-        // Draw composition (e.g., > nihao) at Y = 93
-        Canvas.setTextSize(TEXT_SMALL);
-        Canvas.setTextColor(PRIMARY_COLOR);
-        Canvas.drawString(("> " + std::string(ime.composition().c_str())).c_str(), 12, 93);
-
-        // Draw candidates at Y = 112
-        auto &cands = ime.candidates();
-        int startX = 12;
-        for (size_t i = 0; i < cands.size(); i++) {
-            // Draw digit (Gray)
-            Canvas.setTextColor(0x7BEF);
-            Canvas.drawString(std::to_string(i + 1).c_str(), startX, 112);
-            
-            // Draw candidate character (White)
-            Canvas.setTextColor(TEXT_COLOR);
-            Canvas.drawString(cands[i].c_str(), startX + 6, 112);
-            
-            startX += 22; // 22px step
-        }
-        Canvas.setTextDatum(oldDatum);
-        pushCanvas(); // redraw layout with overlay
+    // Marquee reset when selected item changes
+    const std::string& curSelText = options[selectedIndex];
+    if (prevIdx != static_cast<int>(selectedIndex) || listChanged) {
+        marquee_.reset();
+    } else if (curSelText != prevVertSelectedText_) {
+        // Same row, value changed (e.g. Settings left/right toggle)
+        cardOffsetX_.shift(14.0f);
+        cursor_.nudge(4.0f, 0.0f);
     }
+
+    prevVertIndex_ = static_cast<int>(selectedIndex);
+    prevVertCount_ = options.size();
+    prevVertSelectedText_ = curSelText;
+
+    // Update spring scrollbar target
+    if (options.size() > visibleRows) {
+        bool showIndexBadge = optionLabels.empty() && options.size() > 6;
+        int trackY = TOP_BAR_HEIGHT + (showIndexBadge ? 16 : 2);
+        int trackH = static_cast<int>(visibleRows) * 26 - (showIndexBadge ? 18 : 4);
+        int thumbH = max(6, static_cast<int>(trackH * visibleRows / options.size()));
+        int thumbY = trackY + (trackH - thumbH) * static_cast<int>(selectedIndex) / static_cast<int>(options.size() - 1);
+        scrollThumbH_.set(static_cast<float>(thumbH));
+        scrollThumbY_.set(static_cast<float>(thumbY));
+    }
+
+    if (!optionLabels.empty()) {
+        verticalSelectionWithLabelsAndShortcuts(options, selectedIndex, visibleRows, optionLabels, shortcuts, visibleMention);
+    } else {
+        verticalSelectionSimple(options, selectedIndex, visibleRows);
+    }
+
+    lastFrameMs_ = millis();
+    renderFrame(true);
 }
 
 void CardputerView::verticalSelectionSimple(
     const std::vector<std::string>& options,
     uint16_t selectedIndex,
     size_t visibleRows) {
+    activeScreen_ = ActiveScreen::VerticalSimple;
+    int focusRow = static_cast<int>(selectedIndex) - static_cast<int>(vertCache_.scrollTop);
+    if (focusRow >= 0 && focusRow < static_cast<int>(visibleRows)) {
+        float ry = static_cast<float>(TOP_BAR_HEIGHT + focusRow * 26);
+        float rw = static_cast<float>(Canvas.width() - (options.size() > 6 ? 19 : 13));
+        cursor_.moveTo(static_cast<float>(DEFAULT_MARGIN), ry, rw, 22.0f);
+    }
+}
 
-    size_t totalOptions = options.size();
-    size_t currentStartRow = selectedIndex / visibleRows * visibleRows;
+void CardputerView::renderVerticalSimple() {
+    int sx = roundPx(screenOffsetX_.get());
+    int sy = roundPx(screenOffsetY_.get());
 
-    clearMainView();
+    if (vertCache_.options.empty()) {
+        Canvas.setTextSize(TEXT_BIG);
+        Canvas.fillRoundRect(48 + sx, 59 + sy, 142, 36, DEFAULT_ROUND_RECT, RECT_COLOR_DARK);
+        Canvas.drawRoundRect(48 + sx, 59 + sy, 142, 36, DEFAULT_ROUND_RECT, PRIMARY_COLOR);
+        Canvas.drawCenterString(I18n::tr("No results").c_str(), 120 + sx, 70 + sy);
+        Canvas.setTextSize(TEXT_MEDIUM);
+        renderImeOverlay(92, 12, 22, 20);
+        return;
+    }
 
-    for (size_t i = 0; i < visibleRows; ++i) {
-        size_t index = currentStartRow + i;
-        if (index >= totalOptions) break;
+    size_t totalOptions = vertCache_.options.size();
+    size_t startRow = vertCache_.scrollTop;
+    bool showAlphaIndex = (totalOptions > 6);
+    int rowW = Canvas.width() - (showAlphaIndex ? 19 : 13);
 
-        bool isSelected = (index == selectedIndex);
-        int x = DEFAULT_MARGIN;
-        int y = TOP_BAR_HEIGHT + (i * 26);
+    Canvas.setClipRect(0, TOP_BAR_HEIGHT, Canvas.width(), Canvas.height() - TOP_BAR_HEIGHT);
 
-        drawRect(isSelected, DEFAULT_MARGIN, y, Canvas.width() - 13, 22, 0);
+    if (showAlphaIndex) {
+        const int maxBottom = Canvas.height() - 2;
+        const int headerH = 14;
+        const int rowStep = 25;
 
-        Canvas.setCursor(x + 10, y + 12);
-        Canvas.setTextSize(TEXT_LARGE);
-        Canvas.setTextColor(TEXT_COLOR);
+        // Dynamically adjust startRow so selectedIndex always fits completely inside the screen
+        // even when one or more section header rows are visible above it.
+        if (vertCache_.selectedIndex < startRow) {
+            startRow = vertCache_.selectedIndex;
+        }
+        auto calcSelectedBottom = [&](size_t sRow) -> int {
+            int y = TOP_BAR_HEIGHT;
+            for (size_t idx = sRow; idx <= vertCache_.selectedIndex && idx < totalOptions; ++idx) {
+                char cl = getInitialLetter(vertCache_.options[idx]);
+                bool isHdr = (idx == 0 || cl != getInitialLetter(vertCache_.options[idx - 1]));
+                if (isHdr) y += headerH;
+                if (idx == vertCache_.selectedIndex) return y + 22;
+                y += rowStep;
+            }
+            return y;
+        };
+        while (startRow < vertCache_.selectedIndex && calcSelectedBottom(startRow) > maxBottom) {
+            ++startRow;
+        }
+        vertCache_.scrollTop = startRow;
 
-        int maxWidth = Canvas.width() - 30; // some padding for the scrollbar
-        if (isSelected) {
-            int scrollOffset = millis() / 250;
-            std::string scrolled = scrollStringToWidth(options[index], maxWidth, scrollOffset);
-            Canvas.printf(scrolled.c_str());
-        } else {
-            std::string truncated = truncateStringToWidth(options[index], maxWidth);
-            Canvas.printf(truncated.c_str());
+        int curY = TOP_BAR_HEIGHT + sy;
+        size_t i = 0;
+        while (startRow + i < totalOptions && curY + 12 <= maxBottom) {
+            size_t index = startRow + i;
+            char curLetter = getInitialLetter(vertCache_.options[index]);
+            bool isSectionStart = (index == 0 || curLetter != getInitialLetter(vertCache_.options[index - 1]));
+
+            // Draw standalone section letter header row (cursor automatically skips it)
+            if (isSectionStart) {
+                if (curY + headerH > maxBottom) break;
+                char letterStr[2] = {curLetter, '\0'};
+                Canvas.setFont(&fonts::Font0);
+                Canvas.setTextSize(1.0);
+                Canvas.setTextColor(PRIMARY_COLOR);
+                auto oldDatum = Canvas.getTextDatum();
+                Canvas.setTextDatum(middle_left);
+                Canvas.drawString(letterStr, DEFAULT_MARGIN + 2 + sx, curY + 6);
+                Canvas.setTextDatum(oldDatum);
+                Canvas.drawFastHLine(DEFAULT_MARGIN + 14 + sx, curY + 6, rowW - 16, RECT_COLOR_DARK);
+                Canvas.setFont(&fonts::efontCN_14);
+                curY += headerH;
+            }
+
+            if (curY + 22 > maxBottom) {
+                break;
+            }
+
+            bool isSelected = (index == vertCache_.selectedIndex);
+            int x = DEFAULT_MARGIN + sx;
+            int rowWave = (i < MAX_WAVE_ROWS) ? roundPx(rowOffsets_[i].get()) : 0;
+            int y = curY + rowWave;
+
+            // Keep cursor locked to the real item row (never lands on section header)
+            if (isSelected) {
+                cursor_.moveTo(static_cast<float>(DEFAULT_MARGIN), static_cast<float>(curY), static_cast<float>(rowW), 22.0f);
+            }
+
+            drawRect(isSelected, static_cast<uint8_t>(x), static_cast<uint16_t>(y), rowW, 22, 0);
+
+            Canvas.setTextSize(TEXT_LARGE);
+            Canvas.setTextColor(TEXT_COLOR);
+            int textOffsetX = 10;
+            int maxWidth = rowW - textOffsetX - 6;
+            if (isSelected) {
+                int textX = x + textOffsetX;
+                Canvas.setClipRect(textX, y, maxWidth, 22);
+                int shift = roundPx(marquee_.offset());
+                Canvas.setCursor(textX - shift, y + 12);
+                Canvas.printf(vertCache_.options[index].c_str());
+                Canvas.setClipRect(0, TOP_BAR_HEIGHT, Canvas.width(), Canvas.height() - TOP_BAR_HEIGHT);
+            } else {
+                Canvas.setCursor(x + textOffsetX, y + 12);
+                std::string truncated = truncateStringToWidth(vertCache_.options[index], maxWidth);
+                Canvas.printf(truncated.c_str());
+            }
+
+            curY += rowStep;
+            ++i;
+        }
+    } else {
+        size_t visibleRows = vertCache_.visibleRows;
+        for (size_t i = 0; i < visibleRows; ++i) {
+            size_t index = startRow + i;
+            if (index >= totalOptions) break;
+
+            bool isSelected = (index == vertCache_.selectedIndex);
+            int x = DEFAULT_MARGIN + sx;
+            int rowWave = (i < MAX_WAVE_ROWS) ? roundPx(rowOffsets_[i].get()) : 0;
+            int y = TOP_BAR_HEIGHT + static_cast<int>(i * 26) + sy + rowWave;
+
+            drawRect(isSelected, static_cast<uint8_t>(DEFAULT_MARGIN + sx), static_cast<uint16_t>(y), rowW, 22, 0);
+
+            Canvas.setTextSize(TEXT_LARGE);
+            Canvas.setTextColor(TEXT_COLOR);
+
+            int maxWidth = rowW - 16;
+            if (isSelected) {
+                int textX = x + 10;
+                Canvas.setClipRect(textX, y, maxWidth, 22);
+                int shift = roundPx(marquee_.offset());
+                Canvas.setCursor(textX - shift, y + 12);
+                Canvas.printf(vertCache_.options[index].c_str());
+                Canvas.setClipRect(0, TOP_BAR_HEIGHT, Canvas.width(), Canvas.height() - TOP_BAR_HEIGHT);
+            } else {
+                Canvas.setCursor(x + 10, y + 12);
+                std::string truncated = truncateStringToWidth(vertCache_.options[index], maxWidth);
+                Canvas.printf(truncated.c_str());
+            }
         }
     }
 
-    // Scrollbar rendering
-    if (totalOptions > visibleRows) {
-        int trackX = Canvas.width() - 6;
-        int trackY = TOP_BAR_HEIGHT + 2;
-        int trackH = visibleRows * 26 - 4;
+    // Spring scrollbar rendering (+ current letter badge above scrollbar for long lists)
+    if (totalOptions > vertCache_.visibleRows) {
+        int trackX = Canvas.width() - (showAlphaIndex ? 9 : 6) + sx;
+        if (showAlphaIndex) {
+            char curBadge = getInitialLetter(vertCache_.options[vertCache_.selectedIndex]);
+            char badgeStr[2] = {curBadge, '\0'};
+            Canvas.fillRoundRect(trackX - 2, TOP_BAR_HEIGHT + 1 + sy, 10, 12, 2, PRIMARY_COLOR);
+            auto oldDatum = Canvas.getTextDatum();
+            Canvas.setTextDatum(middle_center);
+            Canvas.setFont(&fonts::Font0);
+            Canvas.setTextSize(1.0);
+            Canvas.setTextColor(TFT_BLACK);
+            Canvas.drawString(badgeStr, trackX + 3, TOP_BAR_HEIGHT + 7 + sy);
+            Canvas.setFont(&fonts::efontCN_14);
+            Canvas.setTextDatum(oldDatum);
+        }
+        int trackY = TOP_BAR_HEIGHT + (showAlphaIndex ? 16 : 2) + sy;
+        int trackH = static_cast<int>(vertCache_.visibleRows) * 26 - (showAlphaIndex ? 18 : 4);
         Canvas.fillRect(trackX, trackY, 4, trackH, RECT_COLOR_DARK);
-        
-        int thumbH = max(6, (int)(trackH * visibleRows / totalOptions));
-        int thumbY = trackY + (trackH - thumbH) * selectedIndex / (totalOptions - 1);
-        Canvas.fillRect(trackX, thumbY, 4, thumbH, PRIMARY_COLOR);
+        Canvas.fillRect(trackX, roundPx(scrollThumbY_.get()) + sy, 4, roundPx(scrollThumbH_.get()), PRIMARY_COLOR);
     }
-    pushCanvas();
+
+    Canvas.clearClipRect();
+    renderImeOverlay(92, 12, 22, 20);
 }
 
 void CardputerView::verticalSelectionWithLabelsAndShortcuts(
@@ -394,297 +1083,522 @@ void CardputerView::verticalSelectionWithLabelsAndShortcuts(
     size_t visibleRows,
     const std::vector<std::string>& optionLabels,
     const std::vector<std::string>& shortcuts,
-    bool visibleMention
-    ) {
+    bool visibleMention) {
+    activeScreen_ = ActiveScreen::VerticalDetailed;
+    int focusRow = static_cast<int>(selectedIndex) - static_cast<int>(vertCache_.scrollTop);
+    if (focusRow >= 0 && focusRow < static_cast<int>(visibleRows)) {
+        float ry = static_cast<float>(TOP_BAR_HEIGHT + focusRow * 26);
+        cursor_.moveTo(static_cast<float>(DEFAULT_MARGIN), ry, static_cast<float>(Canvas.width() - 13), 22.0f);
+    }
+}
 
-    size_t totalOptions = options.size();
-    size_t currentStartRow = selectedIndex / visibleRows * visibleRows;
+void CardputerView::renderVerticalDetailed() {
+    int sx = roundPx(screenOffsetX_.get());
+    int sy = roundPx(screenOffsetY_.get());
 
-    clearMainView();
+    if (vertCache_.options.empty()) {
+        Canvas.setTextSize(TEXT_BIG);
+        Canvas.fillRoundRect(48 + sx, 59 + sy, 142, 36, DEFAULT_ROUND_RECT, RECT_COLOR_DARK);
+        Canvas.drawRoundRect(48 + sx, 59 + sy, 142, 36, DEFAULT_ROUND_RECT, PRIMARY_COLOR);
+        Canvas.drawCenterString(I18n::tr("No results").c_str(), 120 + sx, 70 + sy);
+        Canvas.setTextSize(TEXT_MEDIUM);
+        renderImeOverlay(92, 12, 22, 20);
+        return;
+    }
+
+    size_t totalOptions = vertCache_.options.size();
+    size_t startRow = vertCache_.scrollTop;
+    size_t visibleRows = vertCache_.visibleRows;
+
+    Canvas.setClipRect(0, TOP_BAR_HEIGHT, Canvas.width(), Canvas.height() - TOP_BAR_HEIGHT);
 
     for (size_t i = 0; i < visibleRows; ++i) {
-        size_t index = currentStartRow + i;
+        size_t index = startRow + i;
         if (index >= totalOptions) break;
 
-        bool isSelected = (index == selectedIndex);
-        int x = DEFAULT_MARGIN;
-        int y = TOP_BAR_HEIGHT + (i * 26);
+        bool isSelected = (index == vertCache_.selectedIndex);
+        int x = DEFAULT_MARGIN + sx;
+        int rowWave = (i < MAX_WAVE_ROWS) ? roundPx(rowOffsets_[i].get()) : 0;
+        int y = TOP_BAR_HEIGHT + static_cast<int>(i * 26) + sy + rowWave;
 
-        drawRect(isSelected, DEFAULT_MARGIN, y, Canvas.width() - 13, 22, 0);
+        drawRect(isSelected, static_cast<uint8_t>(DEFAULT_MARGIN + sx), static_cast<uint16_t>(y), Canvas.width() - 13, 22, 0);
 
         // Label
         Canvas.setTextSize(TEXT_SMALL);
-        auto labelWidth = Canvas.textWidth(optionLabels[index].c_str());
-        Canvas.fillRoundRect(x, y, labelWidth+15, 22, DEFAULT_ROUND_RECT, RECT_COLOR_DARK);
-        Canvas.drawRoundRect(x, y, labelWidth+16, 22, DEFAULT_ROUND_RECT, PRIMARY_COLOR);
+        auto labelWidth = Canvas.textWidth(vertCache_.optionLabels[index].c_str());
+        Canvas.fillRoundRect(x, y, labelWidth + 15, 22, DEFAULT_ROUND_RECT, RECT_COLOR_DARK);
+        Canvas.drawRoundRect(x, y, labelWidth + 16, 22, DEFAULT_ROUND_RECT, PRIMARY_COLOR);
         Canvas.setCursor(x + 8, y + 12);
         Canvas.setTextColor(PRIMARY_COLOR);
-        Canvas.printf(optionLabels[index].c_str());
+        Canvas.printf(vertCache_.optionLabels[index].c_str());
 
-        // Option principale
-        auto truncatedOption = truncateString(options[index], 16);
-        truncatedOption = (optionLabels[index] == "Pass" || optionLabels[index] == "Password" || optionLabels[index] == I18n::tr("Pass") || optionLabels[index] == I18n::tr("Password")) ? std::string(truncatedOption.size(), '*') : truncatedOption;
-        
-        if (isSelected && shortcuts.empty()) {
-            Canvas.setCursor(labelWidth + 24, y + 12);
+        // Main option value
+        auto truncatedOption = truncateString(vertCache_.options[index], 16);
+        const std::string& lbl = vertCache_.optionLabels[index];
+        bool isPass = (lbl == "Pass" || lbl == "Password" || lbl == I18n::tr("Pass") || lbl == I18n::tr("Password"));
+        if (isPass) {
+            truncatedOption = std::string(truncatedOption.size(), '*');
+        }
+
+        int valShift = isSelected ? roundPx(cardOffsetX_.get()) : 0;
+        if (isSelected && vertCache_.shortcuts.empty()) {
+            Canvas.setCursor(labelWidth + 24 + sx + valShift, y + 12);
             Canvas.setTextSize(TEXT_WIDE);
             Canvas.setTextColor(TEXT_COLOR);
             Canvas.printf("< %s >", truncatedOption.c_str());
         } else {
-            Canvas.setCursor(labelWidth + 28, y + 12);
+            Canvas.setCursor(labelWidth + 28 + sx + valShift, y + 12);
             Canvas.setTextSize(TEXT_WIDE);
             Canvas.setTextColor(TEXT_COLOR);
             Canvas.printf(truncatedOption.c_str());
         }
 
-        // Raccourci
-        if (!shortcuts.empty()) {
-            Canvas.fillRoundRect(Canvas.width() - 44, y - 1, 39, 22, DEFAULT_ROUND_RECT, RECT_COLOR_DARK);
-            Canvas.drawRoundRect(Canvas.width() - 45, y, 40, 22, DEFAULT_ROUND_RECT, PRIMARY_COLOR);
+        // Shortcut
+        if (!vertCache_.shortcuts.empty() && index < vertCache_.shortcuts.size()) {
+            Canvas.fillRoundRect(Canvas.width() - 44 + sx, y - 1, 39, 22, DEFAULT_ROUND_RECT, RECT_COLOR_DARK);
+            Canvas.drawRoundRect(Canvas.width() - 45 + sx, y, 40, 22, DEFAULT_ROUND_RECT, PRIMARY_COLOR);
             Canvas.setTextColor(TEXT_COLOR);
             Canvas.setTextSize(TEXT_WIDE);
-            Canvas.setCursor(Canvas.width() - 28, y+12);
-            Canvas.printf(shortcuts[index].c_str());
+            Canvas.setCursor(Canvas.width() - 28 + sx, y + 12);
+            Canvas.printf(vertCache_.shortcuts[index].c_str());
         }
-
     }
 
-    // Scrollbar rendering
     if (totalOptions > visibleRows) {
-        int trackX = Canvas.width() - 6;
-        int trackY = TOP_BAR_HEIGHT + 2;
-        int trackH = visibleRows * 26 - 4;
+        int trackX = Canvas.width() - 6 + sx;
+        int trackY = TOP_BAR_HEIGHT + 2 + sy;
+        int trackH = static_cast<int>(visibleRows) * 26 - 4;
         Canvas.fillRect(trackX, trackY, 4, trackH, RECT_COLOR_DARK);
-        
-        int thumbH = max(6, (int)(trackH * visibleRows / totalOptions));
-        int thumbY = trackY + (trackH - thumbH) * selectedIndex / (totalOptions - 1);
-        Canvas.fillRect(trackX, thumbY, 4, thumbH, PRIMARY_COLOR);
+        Canvas.fillRect(trackX, roundPx(scrollThumbY_.get()) + sy, 4, roundPx(scrollThumbH_.get()), PRIMARY_COLOR);
     }
-    
-    // Keyboard mention
-    if (visibleMention) {
+
+    if (vertCache_.visibleMention) {
         Canvas.setTextSize(TEXT_WIDE);
         Canvas.setTextColor(PRIMARY_COLOR);
         std::string mention = I18n::tr("Plug in USB as keyboard");
-        Canvas.setCursor(getCenterOffset(mention), 122);
+        Canvas.setCursor(getCenterOffset(mention) + sx, 122 + sy);
         Canvas.printf(mention.c_str());
     }
-    pushCanvas();
+
+    Canvas.clearClipRect();
+    renderImeOverlay(92, 12, 22, 20);
+}
+
+void CardputerView::renderImeOverlay(int baseY, int candStartX, int candStepX, int candOffsetY) {
+    IME& ime = IME::getInstance();
+    if (!(ime.active() && ime.composing())) return;
+
+    int sheetOffset = roundPx(imeSheetY_.get());
+    int y = baseY + sheetOffset;
+    if (y >= Canvas.height()) return;
+
+    Canvas.fillRect(0, y, Canvas.width(), Canvas.height() - y, BACKGROUND_COLOR);
+    Canvas.drawFastHLine(0, y, Canvas.width(), RECT_COLOR_DARK);
+
+    auto oldDatum = Canvas.getTextDatum();
+    Canvas.setTextDatum(top_left);
+
+    Canvas.setTextSize(TEXT_SMALL);
+    Canvas.setTextColor(PRIMARY_COLOR);
+    Canvas.drawString(("> " + std::string(ime.composition().c_str())).c_str(), candStartX, y + 1);
+
+    auto& cands = ime.candidates();
+    int startX = candStartX;
+    for (size_t i = 0; i < cands.size(); i++) {
+        Canvas.setTextColor(0x7BEF);
+        Canvas.drawString(std::to_string(i + 1).c_str(), startX, y + candOffsetY);
+
+        Canvas.setTextColor(TEXT_COLOR);
+        Canvas.drawString(cands[i].c_str(), startX + 6, y + candOffsetY);
+
+        startX += candStepX;
+    }
+    Canvas.setTextDatum(oldDatum);
 }
 
 void CardputerView::subMessage(std::string message, int delayMs) {
-    // Clear
-    clearMainView(5);
+    activeScreen_ = ActiveScreen::SubMessage;
+    cursor_.hide();
 
-    // Box frame
-    Canvas.drawRoundRect(10, 35, Canvas.width() - 20, 90, DEFAULT_ROUND_RECT, PRIMARY_COLOR);
+    subMsgCache_.message = message;
+    if (containsIgnoreCase(message, "...") ||
+        containsIgnoreCase(message, "Loading") ||
+        containsIgnoreCase(message, "Saving") ||
+        containsIgnoreCase(message, "Creating") ||
+        containsIgnoreCase(message, "Verifying") ||
+        containsIgnoreCase(message, "Encrypting") ||
+        containsIgnoreCase(message, "Reading") ||
+        containsIgnoreCase(message, "Send to USB") ||
+        containsIgnoreCase(message, "加载") ||
+        containsIgnoreCase(message, "保存") ||
+        containsIgnoreCase(message, "创建") ||
+        containsIgnoreCase(message, "验证") ||
+        containsIgnoreCase(message, "加密") ||
+        containsIgnoreCase(message, "读取") ||
+        containsIgnoreCase(message, "发送")) {
+        subMsgCache_.kind = SubMsgKind::Loading;
+    } else if (containsIgnoreCase(message, "Success") ||
+               containsIgnoreCase(message, "Imported") ||
+               containsIgnoreCase(message, "Saved") ||
+               containsIgnoreCase(message, "Exported") ||
+               containsIgnoreCase(message, "updated") ||
+               containsIgnoreCase(message, "created") ||
+               containsIgnoreCase(message, "成功") ||
+               containsIgnoreCase(message, "已保存") ||
+               containsIgnoreCase(message, "已导入") ||
+               containsIgnoreCase(message, "已导出") ||
+               containsIgnoreCase(message, "已更新") ||
+               containsIgnoreCase(message, "已创建")) {
+        subMsgCache_.kind = SubMsgKind::Success;
+        subMsgResult_.jump(0.0f);
+        subMsgResult_.set(1.0f);
+    } else if (containsIgnoreCase(message, "Invalid") ||
+               containsIgnoreCase(message, "Wrong") ||
+               containsIgnoreCase(message, "Failed") ||
+               containsIgnoreCase(message, "not found") ||
+               containsIgnoreCase(message, "Do not match") ||
+               containsIgnoreCase(message, "No ") ||
+               containsIgnoreCase(message, "space full") ||
+               containsIgnoreCase(message, "is full") ||
+               containsIgnoreCase(message, "OOM") ||
+               containsIgnoreCase(message, "Can't") ||
+               containsIgnoreCase(message, "Empty") ||
+               containsIgnoreCase(message, "Not a") ||
+               containsIgnoreCase(message, "错误") ||
+               containsIgnoreCase(message, "失败") ||
+               containsIgnoreCase(message, "未找到") ||
+               containsIgnoreCase(message, "不匹配") ||
+               containsIgnoreCase(message, "无效") ||
+               containsIgnoreCase(message, "已满") ||
+               containsIgnoreCase(message, "为空")) {
+        subMsgCache_.kind = SubMsgKind::Error;
+        errorShakeX_.kick(-260.0f);
+        subMsgResult_.jump(0.0f);
+        subMsgResult_.set(1.0f);
+    } else {
+        subMsgCache_.kind = SubMsgKind::Neutral;
+    }
 
-    // Description
-    Canvas.setTextSize(TEXT_WIDE);
-    Canvas.setTextColor(TEXT_COLOR);
-    Canvas.setCursor(getCenterOffset(message), 80);
-    Canvas.printf(message.c_str());
-    Canvas.setTextSize(TEXT_MEDIUM);
+    // Sheet entrance only when delayMs > 0 (otherwise render centered immediately so card never stays cut off)
+    screenOffsetX_.jump(0.0f);
+    if (delayMs > 0) {
+        screenOffsetY_.jump(40.0f);
+        screenOffsetY_.set(0.0f);
+    } else {
+        screenOffsetY_.jump(0.0f);
+    }
+    continuousTimer_ = 0.0f;
 
-    pushCanvas();
+    lastFrameMs_ = millis();
+    renderFrame(true);
 
-    if (delayMs) {
-        delay(delayMs);
+    if (delayMs > 0) {
+        uint32_t start = millis();
+        while (static_cast<int>(millis() - start) < delayMs) {
+            if (isAnimating()) {
+                animateFrame();
+            }
+            delay(4);
+        }
     }
 }
 
+void CardputerView::renderSubMessage() {
+    int sx = roundPx(screenOffsetX_.get() + errorShakeX_.get());
+    int sy = roundPx(screenOffsetY_.get());
+
+    Canvas.setClipRect(0, TOP_BAR_HEIGHT - 5, Canvas.width(), Canvas.height() - (TOP_BAR_HEIGHT - 5));
+    Canvas.drawRoundRect(10 + sx, 35 + sy, Canvas.width() - 20, 90, DEFAULT_ROUND_RECT, PRIMARY_COLOR);
+
+    int textY = (subMsgCache_.kind == SubMsgKind::Neutral) ? (80 + sy) : (68 + sy);
+    Canvas.setTextSize(TEXT_WIDE);
+    Canvas.setTextColor(TEXT_COLOR);
+    Canvas.setCursor(getCenterOffset(subMsgCache_.message) + sx, textY);
+    Canvas.printf(subMsgCache_.message.c_str());
+
+    int cx = 120 + sx;
+    int cy = 98 + sy;
+    if (subMsgCache_.kind == SubMsgKind::Loading) {
+        // lilt 3-dot bouncing wave
+        for (int i = -1; i <= 1; ++i) {
+            float phase = continuousTimer_ * 7.0f - static_cast<float>(i) * 0.8f;
+            int lift = roundPx(3.0f * fabsf(sinf(phase)));
+            Canvas.fillCircle(cx + i * 8, cy - lift, 2, PRIMARY_COLOR);
+        }
+    } else if (subMsgCache_.kind == SubMsgKind::Success) {
+        int dy = roundPx((1.0f - subMsgResult_.get()) * 16.0f);
+        Canvas.drawLine(cx - 5, cy + dy, cx - 1, cy + 4 + dy, PRIMARY_COLOR);
+        Canvas.drawLine(cx - 1, cy + 4 + dy, cx + 6, cy - 4 + dy, PRIMARY_COLOR);
+        Canvas.drawLine(cx - 5, cy + 1 + dy, cx - 1, cy + 5 + dy, PRIMARY_COLOR);
+        Canvas.drawLine(cx - 1, cy + 5 + dy, cx + 6, cy - 3 + dy, PRIMARY_COLOR);
+    } else if (subMsgCache_.kind == SubMsgKind::Error) {
+        int dy = roundPx((1.0f - subMsgResult_.get()) * 16.0f);
+        Canvas.drawLine(cx - 4, cy - 4 + dy, cx + 4, cy + 4 + dy, 0xF800);
+        Canvas.drawLine(cx - 4, cy + 4 + dy, cx + 4, cy - 4 + dy, 0xF800);
+    }
+
+    Canvas.clearClipRect();
+    Canvas.setTextSize(TEXT_MEDIUM);
+}
+
 void CardputerView::stringPrompt(std::string label, std::string value, bool backButton, size_t minLength) {
-    // Clear
-    clearMainView(5);
+    activeScreen_ = ActiveScreen::StringPrompt;
+
+    if (value != prevPromptValue_) {
+        cardOffsetX_.bump(value.size() > prevPromptValue_.size() ? 3.0f : -3.0f);
+        prevPromptValue_ = value;
+    }
+
+    float targetOkFill = (value.length() >= minLength) ? 1.0f : 0.0f;
+    okFillProgress_.set(targetOkFill);
+
+    IME& ime = IME::getInstance();
+    bool composing = ime.active() && ime.composing();
+    if (composing != prevImeComposing_) {
+        imeSheetY_.set(composing ? 0.0f : 40.0f);
+        prevImeComposing_ = composing;
+    }
+
+    promptCache_.label = label;
+    promptCache_.value = value;
+    promptCache_.backButton = backButton;
+    promptCache_.minLength = minLength;
+
+    if (!composing) {
+        float xPos = backButton ? 135.0f : 110.0f;
+        cursor_.moveTo(xPos - 30.0f, 95.0f, 80.0f, 20.0f);
+    } else {
+        cursor_.hide();
+    }
+
+    lastFrameMs_ = millis();
+    renderFrame(true);
+}
+
+void CardputerView::renderStringPrompt() {
+    int sx = roundPx(screenOffsetX_.get() + errorShakeX_.get());
+    int sy = roundPx(screenOffsetY_.get());
+
+    Canvas.setClipRect(0, TOP_BAR_HEIGHT - 5, Canvas.width(), Canvas.height() - (TOP_BAR_HEIGHT - 5));
 
     // Box frame
-    Canvas.drawRoundRect(10, 35, Canvas.width() - 20, 90, DEFAULT_ROUND_RECT, PRIMARY_COLOR);
+    Canvas.drawRoundRect(10 + sx, 35 + sy, Canvas.width() - 20, 90, DEFAULT_ROUND_RECT, PRIMARY_COLOR);
 
     // Description
     Canvas.setTextSize(TEXT_MEDIUM);
     Canvas.setTextColor(TEXT_COLOR);
-    Canvas.setCursor(getCenterOffset(label), 48);
-    Canvas.printf(label.c_str());
+    Canvas.setCursor(getCenterOffset(promptCache_.label) + sx, 48 + sy);
+    Canvas.printf(promptCache_.label.c_str());
 
-    // Draw Chinese IME status indicator ([拼] / [EN]) at X = 208, Y = 68 (right side of input box)
+    // IME indicator
     IME& ime = IME::getInstance();
     Canvas.setTextSize(TEXT_MEDIUM);
     if (ime.active()) {
         Canvas.setTextColor(PRIMARY_COLOR);
-        const char* indicator = (ime.scheme() == IME::WUBI) ? "[五]" : 
+        const char* indicator = (ime.scheme() == IME::WUBI) ? "[五]" :
                                (ime.scheme() == IME::PINYIN) ? "[拼]" : "[双]";
-        Canvas.drawString(indicator, 208, 68);
+        Canvas.drawString(indicator, 208 + sx, 68 + sy);
     } else {
-        Canvas.setTextColor(0x7BEF); // Gray color for disabled status
-        Canvas.drawString("[EN]", 208, 68);
+        Canvas.setTextColor(0x7BEF);
+        Canvas.drawString("[EN]", 208 + sx, 68 + sy);
     }
 
-    // Safe UTF-8 truncation to prevent cutting middle bytes of Chinese chars
+    // Safe UTF-8 truncation
     std::string truncatedInput;
-    if (value.length() > 20) {
-        size_t start = value.length() - 20;
-        while (start < value.length() && ((value[start] & 0xC0) == 0x80)) {
+    if (promptCache_.value.length() > 20) {
+        size_t start = promptCache_.value.length() - 20;
+        while (start < promptCache_.value.length() && ((promptCache_.value[start] & 0xC0) == 0x80)) {
             start++;
         }
-        truncatedInput = value.substr(start);
+        truncatedInput = promptCache_.value.substr(start);
     } else {
-        truncatedInput = value;
+        truncatedInput = promptCache_.value;
     }
 
-    // Input box
+    // Input box with subtle bump
+    int inputBump = roundPx(cardOffsetX_.get());
     Canvas.setTextSize(TEXT_MEDIUM_LARGE);
-    Canvas.fillRoundRect(42, 62, 146, 25, DEFAULT_ROUND_RECT, RECT_COLOR_DARK);
+    Canvas.fillRoundRect(42 + sx, 62 + sy, 146, 25, DEFAULT_ROUND_RECT, RECT_COLOR_DARK);
     Canvas.setTextColor(TEXT_COLOR);
-    Canvas.setCursor(51, 68); // Adjusted Y from 73 to 68 for perfect baseline centering
+    Canvas.setCursor(51 + sx + inputBump, 68 + sy);
     Canvas.printf(truncatedInput.c_str());
+
+    // Blinking input caret
+    if (fmodf(continuousTimer_, 1.0f) < 0.55f) {
+        int tw = Canvas.textWidth(truncatedInput.c_str());
+        int caretX = 51 + sx + inputBump + tw + 2;
+        if (caretX < 184 + sx) {
+            Canvas.drawFastVLine(caretX, 66 + sy, 15, PRIMARY_COLOR);
+        }
+    }
 
     // Candidate bar or OK/Back buttons
     if (ime.active() && ime.composing()) {
-        // Clear buttons area
-        Canvas.fillRect(12, 92, Canvas.width() - 24, 30, BACKGROUND_COLOR);
+        int sheetY = 92 + sy + roundPx(imeSheetY_.get());
+        Canvas.fillRect(12 + sx, sheetY, Canvas.width() - 24, 30, BACKGROUND_COLOR);
 
-        // Draw typing composition (e.g., > nihao)
         Canvas.setTextSize(TEXT_SMALL);
         Canvas.setTextColor(PRIMARY_COLOR);
-        
         auto oldDatum = Canvas.getTextDatum();
         Canvas.setTextDatum(top_left);
-        
-        Canvas.drawString(("> " + std::string(ime.composition().c_str())).c_str(), 15, 93);
 
-        // Draw candidates (compact inline, dual-color, precise gap)
-        auto &cands = ime.candidates();
-        int startX = 42;
+        Canvas.drawString(("> " + std::string(ime.composition().c_str())).c_str(), 15 + sx, sheetY + 1);
+
+        auto& cands = ime.candidates();
+        int startX = 42 + sx;
         for (size_t i = 0; i < cands.size(); i++) {
-            // Draw digit (Gray)
             Canvas.setTextColor(0x7BEF);
-            Canvas.drawString(std::to_string(i + 1).c_str(), startX, 107);
-            
-            // Draw candidate character (White)
+            Canvas.drawString(std::to_string(i + 1).c_str(), startX, sheetY + 15);
             Canvas.setTextColor(TEXT_COLOR);
-            Canvas.drawString(cands[i].c_str(), startX + 6, 107);
-            
-            startX += 21; // 21px step
+            Canvas.drawString(cands[i].c_str(), startX + 6, sheetY + 15);
+            startX += 21;
         }
         Canvas.setTextDatum(oldDatum);
     } else {
-        size_t xPos = 110; 
-        if (backButton) {
-            // < button
-            Canvas.fillRoundRect(53, 95, 40, 20, DEFAULT_ROUND_RECT, RECT_COLOR_DARK);
-            Canvas.drawRoundRect(53, 95, 40, 20, DEFAULT_ROUND_RECT, PRIMARY_COLOR);
+        int xPos = 110;
+        if (promptCache_.backButton) {
+            Canvas.fillRoundRect(53 + sx, 95 + sy, 40, 20, DEFAULT_ROUND_RECT, RECT_COLOR_DARK);
+            Canvas.drawRoundRect(53 + sx, 95 + sy, 40, 20, DEFAULT_ROUND_RECT, PRIMARY_COLOR);
             Canvas.setTextColor(TEXT_COLOR);
             Canvas.setTextSize(TEXT_MEDIUM);
-            Canvas.setCursor(70, 100); // Centered text, adjusted Y from 105 to 100
+            Canvas.setCursor(70 + sx, 100 + sy);
             Canvas.printf("<");
             xPos = 135;
         }
 
-        // Button ok
-        if (value.length() < minLength) {
-            Canvas.fillRoundRect(xPos-30, 95, 80, 20, DEFAULT_ROUND_RECT, RECT_COLOR_DARK);
-            Canvas.drawRoundRect(xPos-30, 95, 80, 20, DEFAULT_ROUND_RECT, PRIMARY_COLOR);
-        } else {
-            Canvas.fillRoundRect(xPos-30, 95, 80, 20, DEFAULT_ROUND_RECT, PRIMARY_COLOR);
+        // OK button with ChipSpring center-out fill progress
+        Canvas.fillRoundRect(xPos - 30 + sx, 95 + sy, 80, 20, DEFAULT_ROUND_RECT, RECT_COLOR_DARK);
+        float fill = okFillProgress_.get();
+        if (fill > 0.02f) {
+            if (fill > 1.0f) fill = 1.0f;
+            int fw = roundPx(80.0f * fill);
+            int fx = (xPos - 30 + sx) + (80 - fw) / 2;
+            Canvas.fillRoundRect(fx, 95 + sy, fw, 20, DEFAULT_ROUND_RECT, PRIMARY_COLOR);
         }
 
         Canvas.setTextColor(TEXT_COLOR);
         Canvas.setTextSize(TEXT_MEDIUM);
-        Canvas.setCursor(xPos+5, 104); // Centered text, adjusted Y from 106 to 100
+        Canvas.setCursor(xPos + 5 + sx, 104 + sy);
         Canvas.printf("OK");
     }
 
-    pushCanvas();
+    Canvas.clearClipRect();
 }
 
 void CardputerView::confirmationPrompt(std::string label) {
-    // Clear
-    clearMainView(5);
+    activeScreen_ = ActiveScreen::Confirmation;
+    confirmCache_.label = label;
+    cursor_.moveTo(128.0f, 85.0f, 40.0f, 20.0f);
+    lastFrameMs_ = millis();
+    renderFrame(true);
+}
 
-    // Box frame
-    Canvas.drawRoundRect(8, 35, Canvas.width() - 20, 90, DEFAULT_ROUND_RECT, PRIMARY_COLOR);
+void CardputerView::renderConfirmation() {
+    int sx = roundPx(screenOffsetX_.get() + errorShakeX_.get());
+    int sy = roundPx(screenOffsetY_.get());
 
-    // Description
+    Canvas.setClipRect(0, TOP_BAR_HEIGHT - 5, Canvas.width(), Canvas.height() - (TOP_BAR_HEIGHT - 5));
+
+    Canvas.drawRoundRect(8 + sx, 35 + sy, Canvas.width() - 20, 90, DEFAULT_ROUND_RECT, PRIMARY_COLOR);
+
     Canvas.setTextSize(TEXT_WIDE);
     Canvas.setTextColor(TEXT_COLOR);
-    auto truncatedLabel= truncateString(label, 24);
-    Canvas.setCursor(getCenterOffset(truncatedLabel), 62);
+    auto truncatedLabel = truncateString(confirmCache_.label, 24);
+    Canvas.setCursor(getCenterOffset(truncatedLabel) + sx, 62 + sy);
     Canvas.printf(truncatedLabel.c_str());
     Canvas.setTextSize(TEXT_MEDIUM);
 
     // < button
-    Canvas.fillRoundRect(65, 85, 40, 20, DEFAULT_ROUND_RECT, RECT_COLOR_DARK);
-    Canvas.drawRoundRect(65, 85, 40, 20, DEFAULT_ROUND_RECT, PRIMARY_COLOR);
-    Canvas.setCursor(81, 96);
+    Canvas.fillRoundRect(65 + sx, 85 + sy, 40, 20, DEFAULT_ROUND_RECT, RECT_COLOR_DARK);
+    Canvas.drawRoundRect(65 + sx, 85 + sy, 40, 20, DEFAULT_ROUND_RECT, PRIMARY_COLOR);
+    Canvas.setCursor(81 + sx, 96 + sy);
     Canvas.printf("<");
 
     // ok button
-    Canvas.fillRoundRect(128, 85, 40, 20, DEFAULT_ROUND_RECT, PRIMARY_COLOR);
-    Canvas.setCursor(142, 96);
+    Canvas.fillRoundRect(128 + sx, 85 + sy, 40, 20, DEFAULT_ROUND_RECT, PRIMARY_COLOR);
+    Canvas.setCursor(142 + sx, 96 + sy);
     Canvas.printf("OK");
-    pushCanvas();
+
+    Canvas.clearClipRect();
 }
 
-void CardputerView::value(std::string label, std::string value) {
-    clearMainView(5);
+void CardputerView::value(std::string label, std::string val) {
+    activeScreen_ = ActiveScreen::Value;
+    cursor_.hide();
+    valueCache_.label = label;
+    valueCache_.val = val;
 
-    // Initial text size
+    rowOffsets_[0].setSpring(&lilt::Springs::Default);
+    rowOffsets_[0].jump(24.0f);
+    rowOffsets_[0].set(0.0f);
+
+    rowOffsets_[1].setSpring(&lilt::Springs::Smooth);
+    rowOffsets_[1].jump(18.0f);
+    rowOffsets_[1].set(0.0f);
+
+    lastFrameMs_ = millis();
+    renderFrame(true);
+}
+
+void CardputerView::renderValue() {
+    int sx = roundPx(screenOffsetX_.get());
+    int sy = roundPx(screenOffsetY_.get());
+    int valYShift = roundPx(rowOffsets_[0].get());
+    int btnYShift = roundPx(rowOffsets_[1].get());
+
+    Canvas.setClipRect(0, TOP_BAR_HEIGHT - 5, Canvas.width(), Canvas.height() - (TOP_BAR_HEIGHT - 5));
+
     float textSize = TEXT_BIG;
+    adjustTextSizeToFit(valueCache_.val, Canvas.width() - 40, textSize);
 
-    // Adjust text size to fit the screen width
-    adjustTextSizeToFit(value, Canvas.width() - 40, textSize);
+    auto x = getCenterOffset(valueCache_.val) + sx;
+    auto y = 40 + sy + valYShift;
+    auto biggerThanScreen = Canvas.textWidth(valueCache_.val.c_str()) > Canvas.width();
 
-    // Determine position
-    auto x = getCenterOffset(value);
-    auto y = 40;
-    auto biggerThanScreen = Canvas.textWidth(value.c_str()) > Canvas.width();
-
-    // Draw background if the text fits on the screen
     if (!biggerThanScreen) {
-        y = 60;
-        Canvas.fillRoundRect(x - 9, y - 15, Canvas.textWidth(value.c_str()) + 18, 32, DEFAULT_ROUND_RECT, RECT_COLOR_DARK);
-        Canvas.drawRoundRect(x - 9, y - 15, Canvas.textWidth(value.c_str()) + 18, 32, DEFAULT_ROUND_RECT, RECT_COLOR_LIGHT);
+        y = 60 + sy + valYShift;
+        Canvas.fillRoundRect(x - 9, y - 15, Canvas.textWidth(valueCache_.val.c_str()) + 18, 32, DEFAULT_ROUND_RECT, RECT_COLOR_DARK);
+        Canvas.drawRoundRect(x - 9, y - 15, Canvas.textWidth(valueCache_.val.c_str()) + 18, 32, DEFAULT_ROUND_RECT, RECT_COLOR_LIGHT);
     }
 
     Canvas.setCursor(x, y);
     Canvas.setTextColor(TEXT_COLOR);
-    Canvas.printf(value.c_str());
+    Canvas.printf(valueCache_.val.c_str());
 
     // Display "M" button
     Canvas.setTextSize(TEXT_MEDIUM);
-    Canvas.fillRoundRect(15, 105, 18, 16, DEFAULT_ROUND_RECT, PRIMARY_COLOR);
+    Canvas.fillRoundRect(15 + sx, 105 + sy + btnYShift, 18, 16, DEFAULT_ROUND_RECT, PRIMARY_COLOR);
     Canvas.setTextColor(TEXT_COLOR);
-    Canvas.setCursor(20, 114);
+    Canvas.setCursor(20 + sx, 114 + sy + btnYShift);
     Canvas.printf("m");
 
-    Canvas.setCursor(38, 114);
+    Canvas.setCursor(38 + sx, 114 + sy + btnYShift);
     Canvas.setTextColor(PRIMARY_COLOR);
     Canvas.printf(I18n::tr("modify").c_str());
 
     // Display "OK" button
-    Canvas.fillRoundRect(125, 105, 26, 16, DEFAULT_ROUND_RECT, PRIMARY_COLOR);
+    Canvas.fillRoundRect(125 + sx, 105 + sy + btnYShift, 26, 16, DEFAULT_ROUND_RECT, PRIMARY_COLOR);
     Canvas.setTextColor(TEXT_COLOR);
-    Canvas.setCursor(130, 114);
+    Canvas.setCursor(130 + sx, 114 + sy + btnYShift);
     Canvas.printf("ok");
 
-    Canvas.setCursor(156, 114);
+    Canvas.setCursor(156 + sx, 114 + sy + btnYShift);
     Canvas.setTextColor(PRIMARY_COLOR);
     Canvas.printf(I18n::tr("type").c_str());
 
+    Canvas.clearClipRect();
     Canvas.setTextColor(TEXT_COLOR);
-    pushCanvas();
 }
 
 void CardputerView::drawRect(bool selected, uint8_t margin, uint16_t startY, uint16_t sizeX, uint16_t sizeY, uint16_t stepY) {
-        // Draw rect
-        if (selected) {
-            Canvas.fillRoundRect(margin, startY + stepY, sizeX, sizeY, DEFAULT_ROUND_RECT, PRIMARY_COLOR);
-            Canvas.setTextColor(TEXT_COLOR);
-        } else {
-            Canvas.fillRoundRect(margin, startY + stepY , sizeX, sizeY, DEFAULT_ROUND_RECT, RECT_COLOR_DARK);
-            Canvas.drawRoundRect(margin, startY + stepY, sizeX, sizeY, DEFAULT_ROUND_RECT, PRIMARY_COLOR);
-            Canvas.setTextColor(TEXT_COLOR);
-        }
+    if (selected) {
+        Canvas.fillRoundRect(margin, startY + stepY, sizeX, sizeY, DEFAULT_ROUND_RECT, PRIMARY_COLOR);
+        Canvas.setTextColor(TEXT_COLOR);
+    } else {
+        Canvas.fillRoundRect(margin, startY + stepY, sizeX, sizeY, DEFAULT_ROUND_RECT, RECT_COLOR_DARK);
+        Canvas.drawRoundRect(margin, startY + stepY, sizeX, sizeY, DEFAULT_ROUND_RECT, PRIMARY_COLOR);
+        Canvas.setTextColor(TEXT_COLOR);
+    }
 }
 
 void CardputerView::drawSubMenuReturn(uint8_t x, uint8_t y) {
@@ -697,15 +1611,12 @@ void CardputerView::drawSubMenuReturn(uint8_t x, uint8_t y) {
 void CardputerView::drawSearchIcon(int x, int y, int size, uint16_t color) {
     int radius = size / 2;
     int handleLength = size / 2;
-
-    // Dessiner cercle
     Canvas.drawCircle(x, y, radius, color);
-    // Dessiner poignée
     Canvas.drawLine(x + radius, y + radius, x + radius + handleLength, y + radius + handleLength, color);
 }
 
 void CardputerView::clearMainView(uint8_t offsetY) {
-    Canvas.fillRect(0, TOP_BAR_HEIGHT-offsetY, Canvas.width(), Canvas.height(), BACKGROUND_COLOR);
+    Canvas.fillRect(0, TOP_BAR_HEIGHT - offsetY, Canvas.width(), Canvas.height(), BACKGROUND_COLOR);
 }
 
 void CardputerView::clearTopBar() {
@@ -719,6 +1630,7 @@ void CardputerView::debug(const std::string& message) {
     Canvas.printf("DEBUG");
     Canvas.setCursor(10, 50);
     Canvas.printf(message.c_str());
+    pushCanvas();
     delay(3000);
 }
 
@@ -731,87 +1643,85 @@ uint8_t CardputerView::getBrightness() {
 }
 
 int CardputerView::getCenterOffset(const std::string& text, int screenWidth) {
-    // Measure the width of the text in pixels using the current font and size
     int textWidth = Canvas.textWidth(text.c_str());
-
-    // Calculate the centered X position
     return (screenWidth - textWidth) / 2;
 }
 
+void CardputerView::drawNvsIcon(int x, int y, uint16_t color, size_t w, size_t h) {
+    int chipX = x + 10;
+    int chipY = y + 10;
+    int chipW = (int)w - 20;
+    int chipH = (int)h - 2;
+
+    Canvas.fillRoundRect(chipX, chipY, chipW, chipH, 5, PRIMARY_COLOR);
+    Canvas.fillRoundRect(chipX + 7, chipY + 7, chipW - 14, chipH - 14, 3, RECT_COLOR_DARK);
+    Canvas.fillRect(chipX + 14, chipY + 14, chipW - 28, chipH - 28, PRIMARY_COLOR);
+
+    int pinW = 5;
+    int pinLen = 8;
+    for (int i = 0; i < 3; ++i) {
+        int px = chipX + 8 + i * ((chipW - 16 - pinW) / 2);
+        Canvas.fillRect(px, chipY - pinLen, pinW, pinLen, PRIMARY_COLOR);
+        Canvas.fillRect(px, chipY + chipH, pinW, pinLen, PRIMARY_COLOR);
+
+        int py = chipY + 8 + i * ((chipH - 16 - pinW) / 2);
+        Canvas.fillRect(chipX - pinLen, py, pinLen, pinW, PRIMARY_COLOR);
+        Canvas.fillRect(chipX + chipW, py, pinLen, pinW, PRIMARY_COLOR);
+    }
+}
+
 void CardputerView::drawVaultIcon(int x, int y, uint16_t color, size_t w, size_t h) {
-    // Taille ajustée de l'icône
-    int width = w;  // Largeur du coffre
-    int height = h; // Hauteur de la base
-    int lidHeight = 20; // Hauteur du couvercle
+    int width = w;
+    int height = h;
+    int lidHeight = 20;
 
-    // Fond de l'icône
-    Canvas.fillRect(x - 5, y - 5, width + 10, height + lidHeight + 10, BACKGROUND_COLOR);
-
-    // Dessin du coffre
-    // Base rectangulaire du coffre
     Canvas.fillRect(x, y + lidHeight, width, height, PRIMARY_COLOR);
-
-    // Dessin du couvercle
     Canvas.fillRect(x, y, width, lidHeight, PRIMARY_COLOR);
-
-    // Dessin de la séparation entre le couvercle et la base
     Canvas.drawLine(x, y + lidHeight, x + width, y + lidHeight, RECT_COLOR_DARK);
 
-    // Ajout d'une poignée rectangulaire sur le couvercle
     int handleWidth = 30;
     int handleHeight = 5;
     Canvas.fillRect(x + (width / 2) - (handleWidth / 2), y + 5, handleWidth, handleHeight, RECT_COLOR_DARK);
 
-    // Serrure centrale
     int lockWidth = 12;
     int lockHeight = 18;
     int lockX = x + (width / 2) - (lockWidth / 2);
     int lockY = y + lidHeight + (height / 2) - (lockHeight / 2);
     Canvas.fillRect(lockX, lockY, lockWidth, lockHeight, RECT_COLOR_DARK);
 
-    // Dessin de l'intérieur de la serrure (cylindre)
     int lockInnerWidth = 4;
     int lockInnerHeight = 6;
     int lockInnerX = lockX + (lockWidth / 2) - (lockInnerWidth / 2);
     int lockInnerY = lockY + 6;
     Canvas.fillRect(lockInnerX, lockInnerY, lockInnerWidth, lockInnerHeight, PRIMARY_COLOR);
 
-    // Renforcement visuel avec des contours
-    Canvas.drawRect(x, y, width, lidHeight, RECT_COLOR_DARK); // Contour du couvercle
-    Canvas.drawRect(x, y + lidHeight, width, height, RECT_COLOR_DARK); // Contour de la base
+    Canvas.drawRect(x, y, width, lidHeight, RECT_COLOR_DARK);
+    Canvas.drawRect(x, y + lidHeight, width, height, RECT_COLOR_DARK);
 
-    // Ajout de renforts sur le coffre
     int strapWidth = 4;
-    Canvas.fillRect(x + 10, y + lidHeight, strapWidth, height, RECT_COLOR_DARK); // Renfort gauche
-    Canvas.fillRect(x + width - 10 - strapWidth, y + lidHeight, strapWidth, height, RECT_COLOR_DARK); // Renfort droit
+    Canvas.fillRect(x + 10, y + lidHeight, strapWidth, height, RECT_COLOR_DARK);
+    Canvas.fillRect(x + width - 10 - strapWidth, y + lidHeight, strapWidth, height, RECT_COLOR_DARK);
 }
 
 void CardputerView::drawSettingsIcon(int x, int y) {
-  Canvas.fillRect(x,y,80,80,BACKGROUND_COLOR);
-  int i=0;
-  for(i=0;i<6;i++) {
-    Canvas.fillArc(40 + x, 40 + y, 30, 20, 15 + 60 * i, 45 + 60 * i, PRIMARY_COLOR);
-  }
-  Canvas.fillArc(40 + x, 40 + y, 22, 8, 0, 360, PRIMARY_COLOR);
+    for (int i = 0; i < 6; i++) {
+        Canvas.fillArc(40 + x, 40 + y, 30, 20, 15 + 60 * i, 45 + 60 * i, PRIMARY_COLOR);
+    }
+    Canvas.fillArc(40 + x, 40 + y, 22, 8, 0, 360, PRIMARY_COLOR);
 }
 
 void CardputerView::drawFileIcon(int x, int y) {
-    Canvas.fillRect(x-10, y, 90, 80, BACKGROUND_COLOR);
+    int iconW = 58;
+    int iconH = 72;
+    int foldSize = iconH / 4;
 
-    int iconW = 58;  // Largeur de l'icône
-    int iconH = 72;  // Hauteur de l'icône
-    int foldSize = iconH / 4;  // Taille du pli en haut à droite
-
-    // Dessin du fichier
     Canvas.fillRect(x, y, iconW, iconH, RECT_COLOR_DARK);
     Canvas.drawRect(x, y, iconW, iconH, PRIMARY_COLOR);
 
-    // Effacer les coins pour le pli
     Canvas.fillRect(x + iconW - foldSize, y - 1, foldSize, 2, BACKGROUND_COLOR);
     Canvas.fillRect(x + iconW - 1, y, 2, foldSize, BACKGROUND_COLOR);
     Canvas.fillTriangle(x + iconW, y, x + iconW - foldSize, y, x + iconW, y + foldSize, BACKGROUND_COLOR);
 
-    // Dessin du pli
     Canvas.drawTriangle(
         x + iconW - foldSize, y,
         x + iconW - foldSize, y + foldSize - 1,
@@ -819,49 +1729,37 @@ void CardputerView::drawFileIcon(int x, int y) {
         PRIMARY_COLOR
     );
 
-    // Dessin du petit coffre au centre
-    int chestWidth = iconW / 2;  // Largeur du coffre
-    int chestHeight = iconH / 4;  // Hauteur du coffre
-    int chestX = x + (iconW / 2) - (chestWidth / 2);  // Centrage horizontal
-    int chestY = y + (iconH / 2) - (chestHeight / 2);  // Centrage vertical
-    int lidHeight = chestHeight / 3;  // Hauteur du couvercle
+    int chestWidth = iconW / 2;
+    int chestHeight = iconH / 4;
+    int chestX = x + (iconW / 2) - (chestWidth / 2);
+    int chestY = y + (iconH / 2) - (chestHeight / 2);
+    int lidHeight = chestHeight / 3;
 
-    // Base du coffre
     Canvas.fillRect(chestX, chestY + lidHeight, chestWidth, chestHeight - lidHeight, PRIMARY_COLOR);
     Canvas.drawRect(chestX, chestY + lidHeight, chestWidth, chestHeight - lidHeight, RECT_COLOR_DARK);
 
-    // Couvercle du coffre
     Canvas.fillRect(chestX, chestY, chestWidth, lidHeight, PRIMARY_COLOR);
     Canvas.drawRect(chestX, chestY, chestWidth, lidHeight, RECT_COLOR_DARK);
 
-    // Serrure du coffre
     int lockWidth = chestWidth / 6;
     int lockHeight = chestHeight / 6;
     int lockX = chestX + (chestWidth / 2) - (lockWidth / 2);
     int lockY = chestY + lidHeight + (chestHeight / 2) - (lockHeight / 2);
-    Canvas.fillRect(lockX, lockY-4, lockWidth, lockHeight, RECT_COLOR_DARK);
+    Canvas.fillRect(lockX, lockY - 4, lockWidth, lockHeight, RECT_COLOR_DARK);
 }
 
 void CardputerView::drawSdCardIcon(int x, int y) {
-    Canvas.fillRect(x-10, y, 90, 80, BACKGROUND_COLOR);
+    int cardWidth = 60;
+    int cardHeight = 70;
 
-    // Taille de l'icône
-    int cardWidth = 60;  // Largeur de la carte SD
-    int cardHeight = 70; // Hauteur de la carte SD
-    int notchWidth = 12; // Largeur de l'encoche
-    int notchHeight = 15; // Hauteur de l'encoche
-
-    // Dessiner le corps principal de la carte SD
     Canvas.drawRoundRect(x, y, cardWidth, cardHeight, DEFAULT_ROUND_RECT, PRIMARY_COLOR);
 
-    // Dessiner les contacts métalliques
-    int contactWidth = 6; // Largeur de chaque contact
-    int contactSpacing = 4; // Espacement entre les contacts
-    int numContacts = 5; // Nombre de contacts
+    int contactWidth = 6;
+    int contactSpacing = 4;
+    int numContacts = 5;
     int contactStartX = x + 7;
     int contactStartY = y + cardHeight - 10 + 2;
 
-    // Ajouter des détails au centre de la carte SD
     int innerRectX = x + 8;
     int innerRectY = y + 8;
     int innerRectWidth = cardWidth - 16;
@@ -869,15 +1767,15 @@ void CardputerView::drawSdCardIcon(int x, int y) {
     Canvas.fillRoundRect(innerRectX, innerRectY, innerRectWidth, innerRectHeight, DEFAULT_ROUND_RECT, RECT_COLOR_DARK);
     Canvas.drawRoundRect(innerRectX, innerRectY, innerRectWidth, innerRectHeight, DEFAULT_ROUND_RECT, PRIMARY_COLOR);
 
-    // // Dessiner "SD" au milieu du carré central
     int textX = innerRectX + innerRectWidth / 2;
     int textY = innerRectY + 10 + innerRectHeight / 2;
 
-    Canvas.setTextSize(2); // Taille du texte
+    Canvas.setTextSize(2);
     Canvas.setTextColor(PRIMARY_COLOR);
-    Canvas.setCursor(textX - (Canvas.textWidth("SD") / 2), textY - (Canvas.fontHeight() / 2));
-    Canvas.print("SD");
-
+    auto oldDatum = Canvas.getTextDatum();
+    Canvas.setTextDatum(middle_center);
+    Canvas.drawString("SD", innerRectX + innerRectWidth / 2, innerRectY + innerRectHeight / 2);
+    Canvas.setTextDatum(oldDatum);
 
     for (int i = 0; i < numContacts; i++) {
         Canvas.fillRect(contactStartX + i * (contactWidth + contactSpacing), contactStartY, contactWidth, 6, PRIMARY_COLOR);
@@ -885,34 +1783,25 @@ void CardputerView::drawSdCardIcon(int x, int y) {
 }
 
 void CardputerView::drawLockIcon(int x, int y, uint16_t color, size_t w, size_t h) {
-    Canvas.fillRect(x-10, y, 90, 80, BACKGROUND_COLOR);
-    int lockWidth = w;     // Largeur du corps du cadenas
-    int lockHeight = h;    // Hauteur du corps du cadenas
-    int shackleWidth = 40;  // Largeur de l'anse
-    int shackleHeight = 20; // Hauteur de l'anse
-    int shackleOffset = 10; // Décalage vertical de l'anse par rapport au corps
+    int lockWidth = w;
+    int lockHeight = h;
+    int shackleWidth = 40;
+    int shackleHeight = 20;
+    int shackleOffset = 10;
 
-    // Fond de l'icône
-    Canvas.fillRect(x - lockWidth / 2 - 2, y - shackleHeight - lockHeight - 4, 
-                      lockWidth + 4, lockHeight + shackleHeight + 6, BACKGROUND_COLOR);
-
-    // Dessiner l'anse
     int shackleStartX = x - shackleWidth / 2;
     int shackleStartY = y - lockHeight - shackleOffset;
     Canvas.fillArc(shackleStartX + shackleWidth / 2, shackleStartY + shackleHeight / 2,
-                     shackleWidth / 2, shackleWidth / 2 - 4, 180, 360, color);
+                   shackleWidth / 2, shackleWidth / 2 - 4, 180, 360, color);
 
-    // Dessiner le corps du cadenas
     int lockX = x - lockWidth / 2;
     int lockY = y - lockHeight;
     Canvas.fillRect(lockX, lockY, lockWidth, lockHeight, color);
 
-    // Dessiner l'intérieur du cadenas
     int innerLockWidth = lockWidth - 4;
     int innerLockHeight = lockHeight - 4;
     Canvas.fillRect(lockX + 2, lockY + 2, innerLockWidth, innerLockHeight, RECT_COLOR_DARK);
 
-    // Ajouter un cercle pour représenter la serrure
     int lockCenterX = lockX + lockWidth / 2;
     int lockCenterY = lockY + lockHeight / 2;
     int lockHoleRadius = 5;
@@ -922,40 +1811,27 @@ void CardputerView::drawLockIcon(int x, int y, uint16_t color, size_t w, size_t 
 }
 
 void CardputerView::drawPlusIcon(int x, int y, uint16_t color) {
-    Canvas.fillRect(x-30, y-90, 120, 90, BACKGROUND_COLOR);
     int size = 50;
-    int thickness = size / 5; // Épaisseur des lignes
+    int thickness = size / 5;
     int halfSize = size / 2;
 
-    // Fond de l'icône
-    Canvas.fillRect(x - size / 2 - 2, y - size / 2 - 2, size + 4, size + 4, BACKGROUND_COLOR);
-
-    // Ligne horizontale
     Canvas.fillRect(x - halfSize, y - thickness / 2, size, thickness, RECT_COLOR_DARK);
     Canvas.drawRect(x - halfSize, y - thickness / 2, size, thickness, color);
 
-    // Ligne verticale
     Canvas.fillRect(x - thickness / 2, y - halfSize, thickness, size, RECT_COLOR_DARK);
     Canvas.drawRect(x - thickness / 2, y - halfSize, thickness, size, color);
 }
 
 void CardputerView::drawMinusIcon(int x, int y, uint16_t color) {
-    Canvas.fillRect(x-30, y-90, 120, 90, BACKGROUND_COLOR);
     int size = 50;
     int thickness = size / 5;
     int halfSize = size / 2;
 
-    // Fond de l'icône
-    Canvas.fillRect(x - size / 2 - 2, y - size / 2 - 2, size + 4, size + 4, BACKGROUND_COLOR);
-
-    // Ligne horizontale
     Canvas.fillRect(x - halfSize, y - thickness / 2, size, thickness, RECT_COLOR_DARK);
     Canvas.drawRect(x - halfSize, y - thickness / 2, size, thickness, color);
 }
 
-
 std::string CardputerView::truncateString(const std::string& input, size_t maxLength) {
-    // UTF-8 character length counting & truncating safe logic
     size_t charCount = 0;
     size_t byteIdx = 0;
     while (byteIdx < input.size()) {
@@ -965,7 +1841,7 @@ std::string CardputerView::truncateString(const std::string& input, size_t maxLe
         else if ((c & 0xF0) == 0xE0) byteIdx += 3;
         else if ((c & 0xF8) == 0xF0) byteIdx += 4;
         else byteIdx += 1;
-        
+
         charCount++;
         if (charCount >= maxLength && byteIdx < input.size()) {
             return input.substr(0, byteIdx) + "..";
@@ -985,7 +1861,7 @@ std::vector<std::string> CardputerView::splitUtf8(const std::string& input) {
         else if ((c & 0xF0) == 0xE0) len = 3;
         else if ((c & 0xF8) == 0xF0) len = 4;
         else len = 1;
-        
+
         if (byteIdx + len <= input.size()) {
             chars.push_back(input.substr(byteIdx, len));
         } else {
@@ -1013,7 +1889,7 @@ std::string CardputerView::scrollStringToWidth(const std::string& input, int max
     if (Canvas.textWidth(input.c_str()) <= maxWidth) {
         return input;
     }
-    
+
     int numChars = chars.size();
     int totalTicks = numChars + 8;
     int tick = scrollOffset % totalTicks;
@@ -1024,7 +1900,7 @@ std::string CardputerView::scrollStringToWidth(const std::string& input, int max
             shift = numChars - 4;
         }
     }
-    
+
     std::string result = "";
     for (int i = shift; i < numChars; ++i) {
         if (Canvas.textWidth((result + chars[i]).c_str()) > maxWidth) {
@@ -1037,36 +1913,32 @@ std::string CardputerView::scrollStringToWidth(const std::string& input, int max
 
 void CardputerView::adjustTextSizeToFit(const std::string& text, uint16_t maxWidth, float textSize) {
     Canvas.setTextSize(textSize);
-    
+
     while (Canvas.textWidth(text.c_str()) > maxWidth && textSize > TEXT_WIDE) {
-        textSize-= 0.01; // Réduit progressivement la taille du texte
+        textSize -= 0.01;
         Canvas.setTextSize(textSize);
     }
 }
 
 void CardputerView::drawCsvImportIcon(int x, int y) {
-    Canvas.fillRect(x - 10, y, 90, 80, BACKGROUND_COLOR);
-
     int cardWidth = 60;
     int cardHeight = 70;
 
-    // 绘制框体
     Canvas.drawRoundRect(x, y, cardWidth, cardHeight, DEFAULT_ROUND_RECT, PRIMARY_COLOR);
 
-    // 内部背景
     int innerX = x + 6;
     int innerY = y + 6;
     int innerW = cardWidth - 12;
     int innerH = cardHeight - 12;
     Canvas.fillRoundRect(innerX, innerY, innerW, innerH, DEFAULT_ROUND_RECT, RECT_COLOR_DARK);
 
-    // "CSV" 文字
     Canvas.setTextSize(2);
     Canvas.setTextColor(PRIMARY_COLOR);
-    Canvas.setCursor(x + 13, y + 16);
-    Canvas.print("CSV");
+    auto oldDatum = Canvas.getTextDatum();
+    Canvas.setTextDatum(top_center);
+    Canvas.drawString("CSV", x + cardWidth / 2, y + 16);
+    Canvas.setTextDatum(oldDatum);
 
-    // 向下导入箭头
     int arrowX = x + 30;
     int arrowY = y + 44;
     Canvas.fillRect(arrowX - 3, arrowY - 8, 6, 12, PRIMARY_COLOR);
@@ -1076,11 +1948,11 @@ void CardputerView::drawCsvImportIcon(int x, int y) {
 int CardputerView::getFilteredBatteryLevel() {
     static float filteredLevel = -1.0f;
     static uint32_t lastReadMs = 0;
-    
+
     int raw = M5.Power.getBatteryLevel();
     if (raw < 0) raw = 0;
     if (raw > 100) raw = 100;
-    
+
     uint32_t now = millis();
     if (filteredLevel < 0) {
         filteredLevel = raw;
@@ -1093,15 +1965,11 @@ int CardputerView::getFilteredBatteryLevel() {
         }
         lastReadMs = now;
     }
-    
+
     return (int)(filteredLevel + 0.5f);
 }
 
 void CardputerView::drawKeyboardIcon(int x, int y) {
-    // Clear area
-    Canvas.fillRect(x - 10, y, 90, 80, BACKGROUND_COLOR);
-
-    // Keyboard case (X size = 70, Y size = 45)
     int kbX = x - 5;
     int kbY = y + 15;
     int kbW = 70;
@@ -1109,25 +1977,18 @@ void CardputerView::drawKeyboardIcon(int x, int y) {
     Canvas.fillRoundRect(kbX, kbY, kbW, kbH, 6, RECT_COLOR_DARK);
     Canvas.drawRoundRect(kbX, kbY, kbW, kbH, 6, PRIMARY_COLOR);
 
-    // Draw little key grids
-    // Row 1 keys
     for (int i = 0; i < 6; i++) {
         Canvas.fillRoundRect(kbX + 6 + i * 10, kbY + 6, 7, 6, 1, PRIMARY_COLOR);
     }
-    // Row 2 keys
     for (int i = 0; i < 6; i++) {
         Canvas.fillRoundRect(kbX + 8 + i * 10, kbY + 16, 7, 6, 1, PRIMARY_COLOR);
     }
-    // Row 3 keys
     for (int i = 0; i < 2; i++) {
         Canvas.fillRoundRect(kbX + 6 + i * 10, kbY + 26, 7, 6, 1, PRIMARY_COLOR);
     }
-    // Spacebar
     Canvas.fillRoundRect(kbX + 27, kbY + 26, 22, 6, 1, PRIMARY_COLOR);
-    // Right side key
     Canvas.fillRoundRect(kbX + 53, kbY + 26, 7, 6, 1, PRIMARY_COLOR);
 
-    // Row 4 keys
     for (int i = 0; i < 4; i++) {
         int xOffset = (i < 2) ? (6 + i * 10) : (33 + (i - 2) * 10);
         Canvas.fillRoundRect(kbX + xOffset, kbY + 36, 7, 5, 1, PRIMARY_COLOR);
@@ -1135,34 +1996,54 @@ void CardputerView::drawKeyboardIcon(int x, int y) {
 }
 
 void CardputerView::drawUsbKeyboardScreen(const std::string& typedText, char lastKey) {
+    activeScreen_ = ActiveScreen::UsbKeyboard;
+    cursor_.hide();
+
+    if (typedText != prevUsbTypedText_) {
+        cardOffsetX_.bump(-3.0f);
+        prevUsbTypedText_ = typedText;
+    }
+
+    IME& ime = IME::getInstance();
+    bool composing = ime.active() && ime.composing();
+    if (composing != prevImeComposing_) {
+        imeSheetY_.set(composing ? 0.0f : 30.0f);
+        prevImeComposing_ = composing;
+    }
+
+    usbKbCache_.typedText = typedText;
+    usbKbCache_.lastKey = lastKey;
+
+    topBar(I18n::tr("Keyboard"), true, false, true);
+    lastFrameMs_ = millis();
+    renderFrame(true);
+}
+
+void CardputerView::renderUsbKeyboard() {
+    int sx = roundPx(screenOffsetX_.get());
+    int sy = roundPx(screenOffsetY_.get());
+    int textBump = roundPx(cardOffsetX_.get());
+
     auto oldDatum = Canvas.getTextDatum();
     Canvas.setTextDatum(top_left);
+    Canvas.setClipRect(0, TOP_BAR_HEIGHT, Canvas.width(), Canvas.height() - TOP_BAR_HEIGHT);
 
-    // 1. Redraw top bar
-    topBar(I18n::tr("Keyboard"), true, false, true);
-
-    // 2. Clear client area (from Y=30 to Y=135)
-    Canvas.fillRect(0, 30, Canvas.width(), Canvas.height() - 30, BACKGROUND_COLOR);
-
-    // 3. Typed text preview (Upper area, shifted to X=12, Y=42 and Y=55/70)
     Canvas.setTextSize(TEXT_SMALL);
-    Canvas.setTextColor(0x7BEF); // Gray
-    Canvas.drawString(I18n::tr("Typed & Sent:").c_str(), 12, 42);
+    Canvas.setTextColor(0x7BEF);
+    Canvas.drawString(I18n::tr("Typed & Sent:").c_str(), 12 + sx, 42 + sy);
 
     Canvas.setTextSize(TEXT_MEDIUM);
-    Canvas.setTextColor(TEXT_COLOR); // White
-    
-    // Perform UTF-8 pixel-width aware text wrapping for up to 2 lines
+    Canvas.setTextColor(TEXT_COLOR);
+
     std::string line1 = "";
     std::string line2 = "";
     int curWidth = 0;
     size_t idx = 0;
-    size_t len = typedText.length();
-    int maxWidth = 216; // 240 - 12 (left) - 12 (right)
+    size_t len = usbKbCache_.typedText.length();
+    int maxWidth = 216;
 
-    // First line
     while (idx < len && curWidth < maxWidth) {
-        unsigned char c = typedText[idx];
+        unsigned char c = usbKbCache_.typedText[idx];
         int charLen = 1;
         int charWidth = 6;
         if ((c & 0x80) != 0) {
@@ -1172,16 +2053,15 @@ void CardputerView::drawUsbKeyboardScreen(const std::string& typedText, char las
         }
         if (idx + charLen > len) break;
         if (curWidth + charWidth > maxWidth) break;
-        
-        line1 += typedText.substr(idx, charLen);
+
+        line1 += usbKbCache_.typedText.substr(idx, charLen);
         curWidth += charWidth;
         idx += charLen;
     }
 
-    // Second line
     curWidth = 0;
     while (idx < len && curWidth < maxWidth) {
-        unsigned char c = typedText[idx];
+        unsigned char c = usbKbCache_.typedText[idx];
         int charLen = 1;
         int charWidth = 6;
         if ((c & 0x80) != 0) {
@@ -1190,59 +2070,52 @@ void CardputerView::drawUsbKeyboardScreen(const std::string& typedText, char las
             else if ((c & 0xF8) == 0xF0) charLen = 4;
         }
         if (idx + charLen > len) break;
-        
-        // If it exceeds line width and there are more characters, append ellipsis and stop
+
         if (curWidth + charWidth > (maxWidth - 12) && idx + charLen < len) {
             line2 += "...";
             break;
         }
-        
-        line2 += typedText.substr(idx, charLen);
+
+        line2 += usbKbCache_.typedText.substr(idx, charLen);
         curWidth += charWidth;
         idx += charLen;
     }
 
-    Canvas.drawString(line1.c_str(), 12, 55);
+    Canvas.drawString(line1.c_str(), 12 + sx + textBump, 55 + sy);
     if (!line2.empty()) {
-        Canvas.drawString(line2.c_str(), 12, 70);
+        Canvas.drawString(line2.c_str(), 12 + sx + textBump, 70 + sy);
     }
 
-    // 4. IME status & composition (Lower area, shifted to X=12, Y=92 and Y=112)
     IME& ime = IME::getInstance();
-    int curY = 92;
+    int curY = 92 + sy;
     Canvas.setTextSize(TEXT_MEDIUM);
     if (ime.active()) {
-        Canvas.setTextColor(PRIMARY_COLOR); 
-        Canvas.drawString("[拼]", 12, curY);
+        Canvas.setTextColor(PRIMARY_COLOR);
+        Canvas.drawString("[拼]", 12 + sx, curY);
 
         if (ime.composing()) {
+            int sheetShift = roundPx(imeSheetY_.get());
             Canvas.setTextColor(PRIMARY_COLOR);
-            Canvas.drawString(("> " + std::string(ime.composition().c_str())).c_str(), 42, curY);
-            
-            // Draw candidates list (compact inline, dual-color, precise gap) (Y = 112)
+            Canvas.drawString(("> " + std::string(ime.composition().c_str())).c_str(), 42 + sx, curY + sheetShift);
+
             Canvas.setTextSize(TEXT_SMALL);
-            auto &cands = ime.candidates();
-            int startX = 12;
+            auto& cands = ime.candidates();
+            int startX = 12 + sx;
             for (size_t i = 0; i < cands.size(); i++) {
-                // Draw digit (Gray)
                 Canvas.setTextColor(0x7BEF);
-                Canvas.drawString(std::to_string(i + 1).c_str(), startX, curY + 20);
-                
-                // Draw candidate character (White)
+                Canvas.drawString(std::to_string(i + 1).c_str(), startX, curY + 20 + sheetShift);
                 Canvas.setTextColor(TEXT_COLOR);
-                Canvas.drawString(cands[i].c_str(), startX + 6, curY + 20);
-                
-                startX += 22; // 22px step for perfect horizontal layout at 12px left margin
+                Canvas.drawString(cands[i].c_str(), startX + 6, curY + 20 + sheetShift);
+                startX += 22;
             }
         }
     } else {
-        Canvas.setTextColor(0x7BEF); 
-        Canvas.drawString("[EN]", 12, curY);
+        Canvas.setTextColor(0x7BEF);
+        Canvas.drawString("[EN]", 12 + sx, curY);
     }
 
+    Canvas.clearClipRect();
     Canvas.setTextDatum(oldDatum);
-    pushCanvas();
 }
 
 }
-

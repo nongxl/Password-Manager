@@ -46,7 +46,11 @@ ActionEnum VaultController::actionNoVault() {
 
 ActionEnum VaultController::actionVaultSelected() {
     std::vector<ActionEnum> availableActions = {ActionEnum::SelectEntry, ActionEnum::CreateEntry, ActionEnum::DeleteEntry};
-    auto actionIcons = {IconEnum::SelectEntry, IconEnum::AddEntry, IconEnum::DeleteEntry};
+    std::vector<IconEnum> actionIcons = {IconEnum::SelectEntry, IconEnum::AddEntry, IconEnum::DeleteEntry};
+    if (globalState.getLoadedVaultIsNvs()) {
+        availableActions.push_back(ActionEnum::ExportToSd);
+        actionIcons.push_back(IconEnum::SdCard);
+    }
     auto labels = ActionEnumMapper::getActionNames(availableActions);
     auto iconNames = IconEnumMapper::getIconNames(actionIcons);
 
@@ -63,6 +67,12 @@ ActionEnum VaultController::actionVaultSelected() {
             confirmation = confirmationSelector.select(I18n::tr("Back to the Menu"), I18n::tr("Close the vault ?"));
         }
     }
+
+    // Release vault entries and categories immediately when closing vault
+    std::vector<Entry> emptyEntries;
+    entryService.setEntries(emptyEntries);
+    std::vector<Category> emptyCategories;
+    categoryService.setCategories(emptyCategories);
 
     return ActionEnum::None;
 }
@@ -130,6 +140,7 @@ bool VaultController::handleVaultCreation() {
     // Update state
     globalState.setLoadedVaultPassword(pass1);
     globalState.setLoadedVaultPath(vaultPath);
+    globalState.setLoadedVaultIsNvs(false);
     return true;
 }
 
@@ -137,20 +148,20 @@ bool VaultController::handleVaultSave() {
     // Verify if a vault is loaded
     auto loadedVaultPath = globalState.getLoadedVaultPath();
     auto loadedVaultPassword = globalState.getLoadedVaultPassword();
-    if (loadedVaultPath.empty() || loadedVaultPassword.empty()) {
+    bool isNvsVault = globalState.getLoadedVaultIsNvs();
+    if ((!isNvsVault && loadedVaultPath.empty()) || loadedVaultPassword.empty()) {
         display.subMessage(I18n::tr("No vault loaded"), 2000);
         return false;
     }
 
-    // Get up to date data
-    auto entries = entryService.getAllEntries();
+    // Zero-copy read of entries for streaming JSON serialization (avoids 145-entry deep copy OOM)
+    auto& entries = const_cast<std::vector<Entry>&>(entryService.getAllEntriesRef());
     auto categories = categoryService.getAllCategories();
 
     // transform to JSON
     auto jsonData = jsonTransformer.mergeEntriesAndCategoriesToJson(entries, categories);
 
-    // Free entries and categories memory early
-    entries.clear(); entries.shrink_to_fit();
+    // Free categories copy early (do NOT clear entries - it references the live repository)
     categories.clear(); categories.shrink_to_fit();
 
     // Generate NEW salt for this save (enhances security and avoids SD read)
@@ -176,9 +187,14 @@ bool VaultController::handleVaultSave() {
     encryptedData.clear(); encryptedData.shrink_to_fit();
 
     // Save
-    sdService.begin();
-    auto confirmation = sdService.writeBinaryFile(loadedVaultPath, finalData);
-    sdService.close();
+    bool confirmation = false;
+    if (isNvsVault) {
+        confirmation = nvsService.saveBytes(globalState.getNvsVaultData(), finalData);
+    } else {
+        sdService.begin();
+        confirmation = sdService.writeBinaryFile(loadedVaultPath, finalData);
+        sdService.close();
+    }
 
     if (!confirmation) {
         display.subMessage(I18n::tr("Failed to save vault"), 2000);
@@ -188,10 +204,56 @@ bool VaultController::handleVaultSave() {
     return true;
 }
 
+bool VaultController::handleExportNvsToSd() {
+    display.topBar(I18n::tr("Export to SD"), false, false);
+    display.subMessage(I18n::tr("Loading..."), 300);
+
+    auto vaultBinary = nvsService.getBytes(globalState.getNvsVaultData());
+    if (vaultBinary.empty()) {
+        display.subMessage(I18n::tr("No vault in NVS"), 2000);
+        return false;
+    }
+
+    if (!sdService.begin()) {
+        display.subMessage(I18n::tr("SD card not found"), 2000);
+        return false;
+    }
+
+    auto vaultName = nvsService.getString(globalState.getNvsVaultName(), "nvs_vault");
+    if (vaultName.empty()) {
+        vaultName = "nvs_vault";
+    }
+
+    auto defaultDir = globalState.getDefaultVaultPath();
+    auto vaultPath = defaultDir + "/" + vaultName + ".vault";
+
+    if (sdService.isFile(vaultPath)) {
+        if (!confirmationSelector.select(I18n::tr("Vault exists"), I18n::tr("Overwrite ") + vaultName + ".vault ?")) {
+            sdService.close();
+            return false;
+        }
+    }
+
+    display.subMessage(I18n::tr("Saving..."), 0);
+    sdService.ensureDirectory(defaultDir);
+    bool ok = sdService.writeBinaryFile(vaultPath, vaultBinary);
+    sdService.close();
+
+    if (!ok) {
+        display.subMessage(I18n::tr("Failed to save vault"), 2000);
+        return false;
+    }
+
+    sdService.removeCachedPath(defaultDir);
+    display.subMessage(I18n::tr("Exported to SD"), 1500);
+    return true;
+}
+
 bool VaultController::handleVaultLoading() {
     // Loading method
-    std::vector<ActionEnum> availableActions = {ActionEnum::LoadSdVault};
-    std::vector<IconEnum> actionIcons = {IconEnum::SdCard};
+    std::vector<ActionEnum> availableActions = {ActionEnum::LoadNvsVault, ActionEnum::LoadSdVault};
+    std::vector<IconEnum> actionIcons = {IconEnum::LoadVault, IconEnum::SdCard};
+
     auto actionLabels = ActionEnumMapper::getActionNames(availableActions);
     auto iconNames = IconEnumMapper::getIconNames(actionIcons);
 
@@ -204,6 +266,10 @@ bool VaultController::handleVaultLoading() {
     switch (action) {
         case ActionEnum::LoadSdVault:
             return loadSdVault();
+        case ActionEnum::LoadNvsVault:
+            return loadNvsVault();
+        default:
+            return false;
     }
     return false;
 }
@@ -271,59 +337,162 @@ bool VaultController::loadSdVault() {
     } while (true);
 }
 
-bool VaultController::loadDataFromEncryptedFile(std::string path) {
-    auto vaultBinary = sdService.readBinaryFile(path);
-    
-    auto password = stringPromptSelector.select(I18n::tr("Open encrypted vault"), I18n::tr("Enter master password"), "", false, true, false);
-    display.subMessage(I18n::tr("Loading..."), 0);
-    
+bool VaultController::loadVaultFromBinary(std::vector<uint8_t>& vaultBinary, std::string vaultName, const std::string& password) {
     size_t saltSize = globalState.getSaltSize();
     size_t checksumSize = globalState.getChecksumSize();
     if (vaultBinary.size() <= saltSize + checksumSize) {
+        display.subMessage("File too short", 2000);
         return false;
     }
-    
+
     std::vector<uint8_t> salt(vaultBinary.begin(), vaultBinary.begin() + saltSize);
     std::vector<uint8_t> savedChecksum(vaultBinary.begin() + saltSize, vaultBinary.begin() + saltSize + checksumSize);
-    std::vector<uint8_t> encryptedData(vaultBinary.begin() + saltSize + checksumSize, vaultBinary.end());
-    
-    // Clear raw binary file from heap immediately
-    vaultBinary.clear();
-    vaultBinary.shrink_to_fit();
-    
+    // Erase header in-place without shrink_to_fit (avoids reallocating a second ~38KB contiguous buffer)
+    vaultBinary.erase(vaultBinary.begin(), vaultBinary.begin() + saltSize + checksumSize);
+
+    log_e("[Vault] load start: bin=%uB heap=%u max=%u",
+          (unsigned int)vaultBinary.size(), (unsigned int)ESP.getFreeHeap(), (unsigned int)ESP.getMaxAllocHeap());
+
     // Bad password
-    auto decryptedData = cryptoService.decryptWithPassphrase(encryptedData, password, salt);
+    std::string decryptedData;
+    try {
+        decryptedData = cryptoService.decryptWithPassphrase(vaultBinary, password, salt);
+    } catch (const std::exception& e) {
+        log_e("[Vault] decrypt error: %s heap=%u max=%u",
+              e.what(), (unsigned int)ESP.getFreeHeap(), (unsigned int)ESP.getMaxAllocHeap());
+        vaultBinary.clear();
+        vaultBinary.shrink_to_fit();
+        return false;
+    }
 
     // Clear encrypted raw data vector from RAM immediately after decryption
-    encryptedData.clear();
-    encryptedData.shrink_to_fit();
+    vaultBinary.clear();
+    vaultBinary.shrink_to_fit();
+    log_e("[Vault] decrypt ok: dec=%uB heap=%u max=%u",
+          (unsigned int)decryptedData.size(), (unsigned int)ESP.getFreeHeap(), (unsigned int)ESP.getMaxAllocHeap());
     if (decryptedData.empty()) {
+        display.subMessage("Decrypt empty", 2000);
         return false;
     }
 
     // Bad password or salt
     auto dataChecksum = cryptoService.generateChecksum(decryptedData, globalState.getChecksumSize());
     if (savedChecksum != dataChecksum) {
+        display.subMessage("Checksum mismatch", 2000);
         return false;
     }
 
-    auto vaultName = sdService.getFileName(path);
     std::vector<Entry> entries;
     std::vector<Category> categories;
-    jsonTransformer.extractEntriesAndCategoriesFromJson(decryptedData, entries, categories);
+    try {
+        jsonTransformer.extractEntriesAndCategoriesFromJson(decryptedData, entries, categories);
+    } catch (const std::exception& e) {
+        std::string msg = "OOM n=" + std::to_string(entries.size())
+                        + " j=" + std::to_string(decryptedData.size())
+                        + " f=" + std::to_string(ESP.getFreeHeap());
+        log_e("[Vault] %s err=%s max=%u", msg.c_str(), e.what(), (unsigned int)ESP.getMaxAllocHeap());
+        display.subMessage(msg, 8000);
+        return false;
+    }
 
     // Free decrypted string memory immediately
     decryptedData.clear();
     decryptedData.shrink_to_fit();
 
-    entryService.setEntries(entries);
-    entryService.setContainerName(vaultName);
-    categoryService.setCategories(categories);
+    try {
+        entryService.setEntries(entries);
+        entryService.setContainerName(vaultName);
+        categoryService.setCategories(categories);
+    } catch (const std::exception& e) {
+        display.subMessage("SET OOM: " + std::string(e.what()), 5000);
+        return false;
+    }
     globalState.setLoadedVaultPassword(password);
+    log_e("[Vault] load done: heap=%u max=%u",
+          (unsigned int)ESP.getFreeHeap(), (unsigned int)ESP.getMaxAllocHeap());
+
+    return true;
+}
+
+bool VaultController::loadNvsVault() {
+    // Release any previously loaded vault entries/categories before loading from NVS
+    {
+        std::vector<Entry> emptyEntries;
+        entryService.setEntries(emptyEntries);
+        std::vector<Category> emptyCategories;
+        categoryService.setCategories(emptyCategories);
+    }
+
+    display.topBar(I18n::tr("NVS Vault"), false, false);
+    auto vaultBinary = nvsService.getBytes(globalState.getNvsVaultData());
+    if (vaultBinary.empty()) {
+        display.subMessage(I18n::tr("No vault in NVS"), 2000);
+        return false;
+    }
+
+    auto password = stringPromptSelector.select(I18n::tr("Open encrypted vault"), I18n::tr("Enter master password"), "", false, true, false);
+    if (password.empty()) {
+        return false;
+    }
+    display.subMessage(I18n::tr("Loading..."), 0);
+
+    auto vaultName = nvsService.getString(globalState.getNvsVaultName(), "NVS Vault");
+    if (!loadVaultFromBinary(vaultBinary, vaultName, password)) {
+        display.subMessage(I18n::tr("Invalid Password"), 2000);
+        return false;
+    }
+
+    globalState.setLoadedVaultPath("NVS");
+    globalState.setLoadedVaultIsNvs(true);
+    display.subMessage(I18n::tr("Loaded successfully"), 2000);
+    return true;
+}
+
+bool VaultController::loadDataFromEncryptedFile(std::string path) {
+    // Release any previously loaded vault entries/categories before reading from SD
+    {
+        std::vector<Entry> emptyEntries;
+        entryService.setEntries(emptyEntries);
+        std::vector<Category> emptyCategories;
+        categoryService.setCategories(emptyCategories);
+    }
+
+    auto vaultBinary = sdService.readBinaryFile(path);
+    
+    auto password = stringPromptSelector.select(I18n::tr("Open encrypted vault"), I18n::tr("Enter master password"), "", false, true, false);
+    display.subMessage(I18n::tr("Loading..."), 0);
+
+    auto vaultName = sdService.getFileName(path);
+    if (!loadVaultFromBinary(vaultBinary, vaultName, password)) {
+        return false;
+    }
+
     globalState.setLoadedVaultPath(path);
+    globalState.setLoadedVaultIsNvs(false);
 
     auto parentDir = sdService.getParentDirectory(path);
     nvsService.saveString(globalState.getNvsLastUsedVaultPath(), parentDir);
+
+    // Ask user whether to save the encrypted vault into NVS for SD-free usage
+    if (confirmationSelector.select(I18n::tr("Save to NVS"), I18n::tr("Save vault to NVS?"))) {
+        display.subMessage(I18n::tr("Saving..."), 0);
+        try {
+            auto rawBinary = sdService.readBinaryFile(path);
+            log_e("[Vault] Save to NVS: read %uB from %s heap=%u max=%u",
+                  (unsigned int)rawBinary.size(), path.c_str(),
+                  (unsigned int)ESP.getFreeHeap(), (unsigned int)ESP.getMaxAllocHeap());
+            if (!rawBinary.empty() && nvsService.saveBytes(globalState.getNvsVaultData(), rawBinary)) {
+                nvsService.saveString(globalState.getNvsVaultName(), vaultName);
+                display.subMessage(I18n::tr("Saved to NVS"), 1500);
+            } else {
+                display.subMessage(I18n::tr("NVS space full"), 2000);
+            }
+        } catch (const std::bad_alloc&) {
+            log_e("[Vault] Save to NVS: bad_alloc heap=%u max=%u",
+                  (unsigned int)ESP.getFreeHeap(), (unsigned int)ESP.getMaxAllocHeap());
+            display.subMessage(I18n::tr("Out of memory"), 2000);
+        }
+    }
 
     return true;
 }

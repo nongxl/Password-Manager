@@ -22,6 +22,16 @@ public:
     virtual void confirmationPrompt(std::string label) = 0;
     virtual void debug(const std::string& message) = 0;
     virtual void drawUsbKeyboardScreen(const std::string& typedText, char lastKey) = 0;
+
+    // Optional lilt animation hooks with safe no-op defaults for mocks/tests
+    virtual bool isAnimating() const { return false; }
+    virtual void animateFrame() {}
+    virtual void triggerTransition(int direction) {}
+    virtual void triggerPressFeedback() {}
+    virtual void triggerNudge(float dx, float dy = 0.0f) {}
+    virtual void triggerBoundaryBump(int dir) {}
+    virtual void triggerErrorShake() {}
+    virtual void playQuickFeedback(uint16_t durationMs = 90) {}
 };
 
 #endif

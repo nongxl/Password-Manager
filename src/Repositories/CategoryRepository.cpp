@@ -10,7 +10,9 @@ const std::vector<Category>& CategoryRepository::getAllCategories() const {
 }
 
 void CategoryRepository::setCategories(std::vector<Category>& cats) {
-    categories = cats;
+    categories.swap(cats);
+    cats.clear();
+    cats.shrink_to_fit();
 }
 
 const Category& CategoryRepository::findCategoryByIndex(size_t index) const {

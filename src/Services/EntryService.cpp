@@ -26,6 +26,10 @@ std::vector<Entry> EntryService::getAllEntries() {
     return repository.getAllEntries();
 }
 
+const std::vector<Entry>& EntryService::getAllEntriesRef() const {
+    return repository.getAllEntries();
+}
+
 void EntryService::setEntries(std::vector<Entry>& ents) {
     repository.setEntries(ents);
 }

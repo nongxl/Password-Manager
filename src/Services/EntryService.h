@@ -23,6 +23,7 @@ public:
     bool updateEntry(const Entry& oldEntry, const Entry& newEntry);
     Entry findEntryById(const std::string& id);
     std::vector<Entry> getAllEntries();
+    const std::vector<Entry>& getAllEntriesRef() const;
     void setEntries(std::vector<Entry>& ents);
     void setContainerName(std::string& name);
     std::string getVaultName();

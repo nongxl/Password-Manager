@@ -35,8 +35,10 @@ ActionEnum EntryController::actionFieldSelected(Field field) {
 }
 
 Entry EntryController::handleEntrySelection() {
-    auto entries = entryService.getAllEntries();
-    Serial.printf("[EntrySelection] Entry count: %d, VaultName: %s\n", (int)entries.size(), entryService.getVaultName().c_str());
+    const auto& entries = entryService.getAllEntriesRef();
+    log_e("[EntrySelection] count=%u vault=%s heap=%u max=%u",
+          (unsigned int)entries.size(), entryService.getVaultName().c_str(),
+          (unsigned int)ESP.getFreeHeap(), (unsigned int)ESP.getMaxAllocHeap());
 
     // Flush any pending keyboard inputs to avoid auto-cancel/auto-enter on transition
     M5Cardputer.update();
@@ -45,9 +47,8 @@ Entry EntryController::handleEntrySelection() {
         delay(10);
     }
 
-    std::reverse(entries.begin(), entries.end()); // last created in first
     auto selectedIndex = verticalSelector.selectWithEntries(entryService.getVaultName(), entries, true, true);
-    Serial.printf("[EntrySelection] Selected index: %d\n", selectedIndex);
+    log_e("[EntrySelection] Selected index: %d", selectedIndex);
 
     if (selectedIndex == -1 || selectedIndex >= (int)entries.size()) {
         return entryService.getEmptyEntry();
@@ -71,7 +72,7 @@ Field EntryController::handleFieldSelection(Entry& selectedEntry) {
 
 bool EntryController::handleEntryCreation() {
     // Check max saved password
-    auto entryCount = entryService.getAllEntries().size();
+    auto entryCount = entryService.getAllEntriesRef().size();
     auto entryLimit = globalState.getMaxSavedPasswordCount();
     if (entryCount >= entryLimit) {
         display.topBar(I18n::tr("Passwords Limit"), false, false);
@@ -87,11 +88,10 @@ bool EntryController::handleEntryCreation() {
     // Get the last used username
     auto lastUsername = globalState.getLastUsedUsername();
     if (lastUsername.empty()) {
-        auto entries = entryService.getAllEntries();
+        const auto& entries = entryService.getAllEntriesRef();
 
         if (!entries.empty()) {
-            std::reverse(entries.begin(), entries.end()); // last created in first
-            lastUsername = entries[0].getUsername();
+            lastUsername = entries.back().getUsername();
         }
     }
 
@@ -137,18 +137,18 @@ bool EntryController::handleEntryDeletion() {
     }
 
     while (true) {
-        auto entries = entryService.getAllEntries();
-        Serial.printf("[EntryDeletion] Total entries: %d\n", (int)entries.size());
+        const auto& entries = entryService.getAllEntriesRef();
+        log_e("[EntryDeletion] Total entries: %u heap=%u max=%u",
+              (unsigned int)entries.size(), (unsigned int)ESP.getFreeHeap(), (unsigned int)ESP.getMaxAllocHeap());
         if (entries.empty()) {
             display.subMessage(I18n::tr("No passwords to delete"), 1500);
             break;
         }
 
-        std::reverse(entries.begin(), entries.end()); // last created in first
         auto labels = modelTransformer.toStrings(entries);
         std::vector<std::string> delLabels(labels.size(), "Del");
         auto selectedIndex = verticalSelector.select(I18n::tr("Select to remove"), labels, true, true, delLabels);
-        Serial.printf("[EntryDeletion] Selected index: %d\n", selectedIndex);
+        log_e("[EntryDeletion] Selected index: %d", selectedIndex);
         if (selectedIndex == -1) {
             break;
         }

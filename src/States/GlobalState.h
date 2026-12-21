@@ -33,6 +33,8 @@ private:
     std::string nvsInactivityLockTimeout = "vaultLockTime";
     std::string nvsThemeColor = "themeColor";
     std::string nvsLanguage = "appLanguage";
+    std::string nvsVaultData = "vaultData";
+    std::string nvsVaultName = "vaultName";
 
     // User config
     std::string selectedKeyboardLayout = "";
@@ -45,6 +47,7 @@ private:
     std::string loadedVaultPath = "";
     std::string loadedVaultPassword = "";
     bool vaultIsLocked = false;
+    bool loadedVaultIsNvs = false;
 
     // Last Entry username
     std::string lastUsedUsername = "";
@@ -112,6 +115,8 @@ public:
     const std::string& getNvsInactivityLockTimeout() const { return nvsInactivityLockTimeout; }
     const std::string& getNvsThemeColor() const { return nvsThemeColor; }
     const std::string& getNvsLanguage() const { return nvsLanguage; }
+    const std::string& getNvsVaultData() const { return nvsVaultData; }
+    const std::string& getNvsVaultName() const { return nvsVaultName; }
 
     // Accesseurs pour config
     const std::string& getSelectedKeyboardLayout() const { return selectedKeyboardLayout; }
@@ -139,11 +144,13 @@ public:
     const std::string& getLoadedVaultPath() const { return loadedVaultPath; }
     const std::string& getLoadedVaultPassword() const { return loadedVaultPassword; }
     bool getVaultIsLocked() const { return vaultIsLocked; }
+    bool getLoadedVaultIsNvs() const { return loadedVaultIsNvs; }
 
     // Mutateurs pour les informations du dernier coffre chargé
     void setLoadedVaultPath(const std::string& path) { loadedVaultPath = path; }
     void setLoadedVaultPassword(const std::string& password) { loadedVaultPassword = password; }
     void setVaultIsLocked(bool locked) { vaultIsLocked = locked; }
+    void setLoadedVaultIsNvs(bool isNvs) { loadedVaultIsNvs = isNvs; }
 
     // Accesseurs pour les temps d'inactivité
     uint32_t getInactivityBrightnessTimeout() const { return inactivityBrightnessTimeout; }

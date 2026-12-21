@@ -17,15 +17,27 @@ void setup() {
     auto cfg = M5.config();
     M5Cardputer.begin(cfg, true);
 
-    CardputerView display;
-    CardputerInput input;
+    static CardputerView display;
+    static CardputerInput input;
 
-    DependencyProvider provider(display, input);
+    static DependencyProvider provider(display, input);
     provider.setup();
 
-    ActionDispatcher dispatcher(provider);
+    static ActionDispatcher dispatcher(provider);
     dispatcher.setup();
-    dispatcher.run();
+    try {
+        dispatcher.run();
+    } catch (const std::exception& e) {
+        Serial.printf("[FATAL] Uncaught exception: %s\n", e.what());
+        display.topBar("FATAL ERROR", false, false);
+        display.subMessage(std::string(e.what()), 10000);
+        while (true) { delay(1000); }
+    } catch (...) {
+        Serial.println("[FATAL] Uncaught unknown exception");
+        display.topBar("FATAL ERROR", false, false);
+        display.subMessage("Unknown exception", 10000);
+        while (true) { delay(1000); }
+    }
 }
 
 void loop() {

@@ -15,6 +15,7 @@ int HorizontalSelector::select(
     int lastIndex = -1;
     inactivityManager.reset();
 
+    display.triggerTransition(1);
     display.topBar(title, false, false);
 
     while (true) {
@@ -29,6 +30,8 @@ int HorizontalSelector::select(
         if (lastIndex != currentIndex) {
             display.horizontalSelection(options, currentIndex, description1, description2, icons);
             lastIndex = currentIndex;
+        } else if (display.isAnimating()) {
+            display.animateFrame();
         }
 
         // Capture user input
@@ -46,9 +49,12 @@ int HorizontalSelector::select(
                 currentIndex = (currentIndex < options.size() - 1) ? currentIndex + 1 : 0;
                 break;
             case KEY_OK: // Select
+                display.triggerPressFeedback();
+                display.playQuickFeedback(75);
                 return currentIndex;
             case KEY_ESC_CUSTOM:
                 if (handleInactivity) {
+                    display.triggerTransition(-1);
                     return -1;
                 }
             default:

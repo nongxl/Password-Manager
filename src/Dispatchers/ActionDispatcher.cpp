@@ -101,6 +101,10 @@ void ActionDispatcher::executeAction(ActionEnum action) {
             }
             break;
 
+        case ActionEnum::ExportToSd:
+            provider.getVaultController().handleExportNvsToSd();
+            break;
+
         case ActionEnum::SelectField:
             provider.getUtilityController().handleKeyboardInitialization();
             selectedField = provider.getEntryController().handleFieldSelection(selectedEntry);

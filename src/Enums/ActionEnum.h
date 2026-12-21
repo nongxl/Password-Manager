@@ -15,6 +15,7 @@ enum class ActionEnum {
     CloseVault,
     LoadSdVault,
     LoadNvsVault,
+    ExportToSd,
 
     // Entry-related actions
     SelectEntry,
@@ -43,6 +44,7 @@ public:
             {ActionEnum::CloseVault, "Close Vault"},
             {ActionEnum::LoadSdVault, "SD Vault"},
             {ActionEnum::LoadNvsVault, "NVS Vault"},
+            {ActionEnum::ExportToSd, "Export to SD"},
             {ActionEnum::SelectEntry, "My Passwords"},
             {ActionEnum::CreateEntry, "New Password"},
             {ActionEnum::DeleteEntry, "Del Password"},

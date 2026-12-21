@@ -36,25 +36,14 @@ std::string CryptoService::generateRandomString(size_t length) {
 std::vector<uint8_t> CryptoService::deriveKeyFromPassphrase(const std::string& passphrase, const std::string& salt, size_t keySize) {
     std::vector<uint8_t> key(keySize);
 
-    mbedtls_md_context_t mdContext;
-    mbedtls_md_init(&mdContext);
-    const mbedtls_md_info_t* mdInfo = mbedtls_md_info_from_type(MBEDTLS_MD_SHA256);
-
-    if (mbedtls_md_setup(&mdContext, mdInfo, 1) != 0) {
-        mbedtls_md_free(&mdContext);
-        throw std::runtime_error("Failed to setup MD context.");
-    }
-
-    int ret = mbedtls_pkcs5_pbkdf2_hmac(
-        &mdContext,
+    int ret = mbedtls_pkcs5_pbkdf2_hmac_ext(
+        MBEDTLS_MD_SHA256,
         reinterpret_cast<const unsigned char*>(passphrase.data()), passphrase.size(),
         reinterpret_cast<const unsigned char*>(salt.data()), salt.size(),
         10000, // Number of iterations
         keySize,
         key.data()
     );
-
-    mbedtls_md_free(&mdContext);
 
     if (ret != 0) {
         throw std::runtime_error("Failed to derive key using PBKDF2.");

@@ -43,6 +43,8 @@ int VerticalSelector::select(
     std::string lastCompStr = "";
     bool lastImeActive = false;
 
+    display.triggerTransition(1);
+
     while (true) {
         // Inactivity
         if (handleInactivity) {
@@ -50,24 +52,11 @@ int VerticalSelector::select(
             if (inactivityManager.getVaultIsLocked()) {return -1;}
         }
 
-        static unsigned long lastScrollTime = 0;
-        bool timeToScroll = false;
-        bool isLong = false;
-        if (currentIndex >= 0 && currentIndex < (int)filteredOptions.size()) {
-            if (filteredOptions[currentIndex].size() > 14) {
-                isLong = true;
-            }
-        }
-        if (isLong && (millis() - lastScrollTime > 250)) {
-            timeToScroll = true;
-            lastScrollTime = millis();
-        }
-
         // Detect IME status or composition change to trigger refresh
         bool imeChanged = (ime.active() != lastImeActive) || (std::string(ime.composition().c_str()) != lastCompStr);
 
         // Display the current options and selection
-        if (lastIndex != currentIndex || lastQuerySize != (int)searchQuery.size() || timeToScroll || imeChanged) {
+        if (lastIndex != currentIndex || lastQuerySize != (int)searchQuery.size() || imeChanged) {
             size_t visibleRows = visibleMention ? 3 : 4;
             display.topBar(searchQuery.empty() ? title : searchQuery, subMenu, searchBar);
             display.verticalSelection(filteredOptions, currentIndex, visibleRows, options2, shortcuts, visibleMention);
@@ -75,6 +64,8 @@ int VerticalSelector::select(
             lastQuerySize = searchQuery.size();
             lastCompStr = ime.composition().c_str();
             lastImeActive = ime.active();
+        } else if (display.isAnimating()) {
+            display.animateFrame();
         }
 
         // Capture user input
@@ -138,12 +129,18 @@ int VerticalSelector::select(
 
             switch (key) {
                 case KEY_ARROW_UP:
+                    if (filteredOptions.empty()) break;
+                    if (currentIndex == 0) display.triggerBoundaryBump(-1);
                     currentIndex = (currentIndex > 0) ? currentIndex - 1 : filteredOptions.size() - 1;
                     break;
                 case KEY_ARROW_DOWN:
-                    currentIndex = (currentIndex < filteredOptions.size() - 1) ? currentIndex + 1 : 0;
+                    if (filteredOptions.empty()) break;
+                    if (currentIndex == (int)filteredOptions.size() - 1) display.triggerBoundaryBump(1);
+                    currentIndex = (currentIndex < (int)filteredOptions.size() - 1) ? currentIndex + 1 : 0;
                     break;
                 case KEY_OK:
+                    display.triggerPressFeedback();
+                    display.playQuickFeedback(75);
                     for (size_t i = 0; i < options.size(); ++i) {
                         if (options[i] == filteredOptions[currentIndex]) {
                             return i;
@@ -152,6 +149,8 @@ int VerticalSelector::select(
                     break;
                 case KEY_ESC_CUSTOM:
                 case KEY_ARROW_LEFT: // Back
+                    display.triggerNudge(6.0f, 0.0f);
+                    display.playQuickFeedback(60);
                     return -1;
                 default:
                     // Normal English typing input
@@ -229,6 +228,8 @@ int VerticalSelector::selectWithEntries(const std::string& title, const std::vec
     std::string lastCompStr = "";
     bool lastImeActive = false;
 
+    display.triggerTransition(1);
+
     while (true) {
         if (handleInactivity) {
             inactivityManager.update();
@@ -244,29 +245,18 @@ int VerticalSelector::selectWithEntries(const std::string& title, const std::vec
             currentDisplayOptions.push_back(entries[idx].getServiceName());
         }
 
-        static unsigned long lastScrollTime = 0;
-        bool timeToScroll = false;
-        bool isLong = false;
-        if (currentIndex >= 0 && currentIndex < (int)currentDisplayOptions.size()) {
-            if (currentDisplayOptions[currentIndex].size() > 14) {
-                isLong = true;
-            }
-        }
-        if (isLong && (millis() - lastScrollTime > 250)) {
-            timeToScroll = true;
-            lastScrollTime = millis();
-        }
-
         // Detect IME status or composition change to trigger refresh
         bool imeChanged = (ime.active() != lastImeActive) || (std::string(ime.composition().c_str()) != lastCompStr);
 
-        if (lastIndex != currentIndex || lastQuerySize != (int)searchQuery.size() || timeToScroll || imeChanged) {
+        if (lastIndex != currentIndex || lastQuerySize != (int)searchQuery.size() || imeChanged) {
             display.topBar(isSearching ? ("Find: " + searchQuery) : title, subMenu, isSearching);
             display.verticalSelection(currentDisplayOptions, currentIndex, 4, {}, {}, false);
             lastIndex = currentIndex;
             lastQuerySize = searchQuery.size();
             lastCompStr = ime.composition().c_str();
             lastImeActive = ime.active();
+        } else if (display.isAnimating()) {
+            display.animateFrame();
         }
 
         key = input.handler();
@@ -312,13 +302,17 @@ int VerticalSelector::selectWithEntries(const std::string& title, const std::vec
 
             if (key == KEY_ARROW_UP) {
                 if (!filteredIndices.empty()) {
+                    if (currentIndex == 0) display.triggerBoundaryBump(-1);
                     currentIndex = (currentIndex > 0) ? currentIndex - 1 : filteredIndices.size() - 1;
                 }
             } else if (key == KEY_ARROW_DOWN) {
                 if (!filteredIndices.empty()) {
-                    currentIndex = (currentIndex < filteredIndices.size() - 1) ? currentIndex + 1 : 0;
+                    if (currentIndex == (int)filteredIndices.size() - 1) display.triggerBoundaryBump(1);
+                    currentIndex = (currentIndex < (int)filteredIndices.size() - 1) ? currentIndex + 1 : 0;
                 }
             } else if (key == KEY_OK) {
+                display.triggerPressFeedback();
+                display.playQuickFeedback(75);
                 if (!filteredIndices.empty() && currentIndex >= 0 && currentIndex < (int)filteredIndices.size()) {
                     currentSearchQuery = searchQuery;
                     return filteredIndices[currentIndex];
@@ -335,6 +329,8 @@ int VerticalSelector::selectWithEntries(const std::string& title, const std::vec
                     currentIndex = 0;
                     lastQuerySize = -1;
                 } else {
+                    display.triggerNudge(6.0f, 0.0f);
+                    display.playQuickFeedback(60);
                     currentSearchQuery.clear();
                     return -1;
                 }

@@ -39,11 +39,14 @@ public:
     bool handleVaultCreation();
     bool handleVaultLoading();
     bool handleVaultSave();
+    bool handleExportNvsToSd();
     bool handleCsvImport();
 
 private:
     bool loadDataFromEncryptedFile(std::string path);
+    bool loadVaultFromBinary(std::vector<uint8_t>& vaultBinary, std::string vaultName, const std::string& password);
     bool loadSdVault();
+    bool loadNvsVault();
 
     IView& display;
     IInput& input;
