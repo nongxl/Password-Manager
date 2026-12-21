@@ -1003,18 +1003,21 @@ void CardputerView::renderVerticalSimple() {
             Canvas.setTextColor(TEXT_COLOR);
             int textOffsetX = 10;
             int maxWidth = rowW - textOffsetX - 6;
+            auto oldDatum = Canvas.getTextDatum();
+            Canvas.setTextDatum(middle_left);
             if (isSelected) {
                 int textX = x + textOffsetX;
                 Canvas.setClipRect(textX, y, maxWidth, 22);
                 Canvas.setTextWrap(false);
                 int shift = roundPx(marquee_.offset());
-                Canvas.drawString(vertCache_.options[index].c_str(), textX - shift, y + 12);
+                Canvas.drawString(vertCache_.options[index].c_str(), textX - shift, y + 11);
                 Canvas.setClipRect(0, TOP_BAR_HEIGHT, Canvas.width(), Canvas.height() - TOP_BAR_HEIGHT);
             } else {
                 Canvas.setTextWrap(false);
                 std::string truncated = truncateStringToWidth(vertCache_.options[index], maxWidth);
-                Canvas.drawString(truncated.c_str(), x + textOffsetX, y + 12);
+                Canvas.drawString(truncated.c_str(), x + textOffsetX, y + 11);
             }
+            Canvas.setTextDatum(oldDatum);
 
             curY += rowStep;
             ++i;
@@ -1036,18 +1039,21 @@ void CardputerView::renderVerticalSimple() {
             Canvas.setTextColor(TEXT_COLOR);
 
             int maxWidth = rowW - 16;
+            auto oldDatum = Canvas.getTextDatum();
+            Canvas.setTextDatum(middle_left);
             if (isSelected) {
                 int textX = x + 10;
                 Canvas.setClipRect(textX, y, maxWidth, 22);
                 Canvas.setTextWrap(false);
                 int shift = roundPx(marquee_.offset());
-                Canvas.drawString(vertCache_.options[index].c_str(), textX - shift, y + 12);
+                Canvas.drawString(vertCache_.options[index].c_str(), textX - shift, y + 11);
                 Canvas.setClipRect(0, TOP_BAR_HEIGHT, Canvas.width(), Canvas.height() - TOP_BAR_HEIGHT);
             } else {
                 Canvas.setTextWrap(false);
                 std::string truncated = truncateStringToWidth(vertCache_.options[index], maxWidth);
-                Canvas.drawString(truncated.c_str(), x + 10, y + 12);
+                Canvas.drawString(truncated.c_str(), x + 10, y + 11);
             }
+            Canvas.setTextDatum(oldDatum);
         }
     }
 
