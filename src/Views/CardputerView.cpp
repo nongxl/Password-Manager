@@ -1006,14 +1006,14 @@ void CardputerView::renderVerticalSimple() {
             if (isSelected) {
                 int textX = x + textOffsetX;
                 Canvas.setClipRect(textX, y, maxWidth, 22);
+                Canvas.setTextWrap(false);
                 int shift = roundPx(marquee_.offset());
-                Canvas.setCursor(textX - shift, y + 12);
-                Canvas.printf(vertCache_.options[index].c_str());
+                Canvas.drawString(vertCache_.options[index].c_str(), textX - shift, y + 12);
                 Canvas.setClipRect(0, TOP_BAR_HEIGHT, Canvas.width(), Canvas.height() - TOP_BAR_HEIGHT);
             } else {
-                Canvas.setCursor(x + textOffsetX, y + 12);
+                Canvas.setTextWrap(false);
                 std::string truncated = truncateStringToWidth(vertCache_.options[index], maxWidth);
-                Canvas.printf(truncated.c_str());
+                Canvas.drawString(truncated.c_str(), x + textOffsetX, y + 12);
             }
 
             curY += rowStep;
@@ -1039,14 +1039,14 @@ void CardputerView::renderVerticalSimple() {
             if (isSelected) {
                 int textX = x + 10;
                 Canvas.setClipRect(textX, y, maxWidth, 22);
+                Canvas.setTextWrap(false);
                 int shift = roundPx(marquee_.offset());
-                Canvas.setCursor(textX - shift, y + 12);
-                Canvas.printf(vertCache_.options[index].c_str());
+                Canvas.drawString(vertCache_.options[index].c_str(), textX - shift, y + 12);
                 Canvas.setClipRect(0, TOP_BAR_HEIGHT, Canvas.width(), Canvas.height() - TOP_BAR_HEIGHT);
             } else {
-                Canvas.setCursor(x + 10, y + 12);
+                Canvas.setTextWrap(false);
                 std::string truncated = truncateStringToWidth(vertCache_.options[index], maxWidth);
-                Canvas.printf(truncated.c_str());
+                Canvas.drawString(truncated.c_str(), x + 10, y + 12);
             }
         }
     }

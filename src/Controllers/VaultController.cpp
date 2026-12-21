@@ -300,8 +300,7 @@ bool VaultController::loadSdVault() {
         if (sdService.isFile(currentPath)) {
             if (sdService.validateVaultFile(currentPath)) {
                 if (loadDataFromEncryptedFile(currentPath)) {
-                    display.subMessage(I18n::tr("Loaded successfully"), 2000);
-                    return true;
+                                    return true;
                 } else {
                     display.subMessage(I18n::tr("Invalid Password"), 2000);    
                 }
@@ -438,7 +437,6 @@ bool VaultController::loadNvsVault() {
 
     globalState.setLoadedVaultPath("NVS");
     globalState.setLoadedVaultIsNvs(true);
-    display.subMessage(I18n::tr("Loaded successfully"), 2000);
     return true;
 }
 
