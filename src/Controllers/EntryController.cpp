@@ -1,5 +1,6 @@
 #include <Services/I18nService.h>
 #include "EntryController.h"
+#include "Services/EntryStore.h"
 
 EntryController::EntryController(IView& display,
                                  IInput& input,
@@ -35,10 +36,18 @@ ActionEnum EntryController::actionFieldSelected(Field field) {
 }
 
 Entry EntryController::handleEntrySelection() {
-    const auto& entries = entryService.getAllEntriesRef();
+    auto& store = EntryStore::getInstance();
+    const auto& idx = store.index();
     log_e("[EntrySelection] count=%u vault=%s heap=%u max=%u",
-          (unsigned int)entries.size(), entryService.getVaultName().c_str(),
+          (unsigned int)idx.size(), entryService.getVaultName().c_str(),
           (unsigned int)ESP.getFreeHeap(), (unsigned int)ESP.getMaxAllocHeap());
+
+    // Build lightweight name list only (~3KB for 145 entries)
+    std::vector<std::string> labels;
+    labels.reserve(idx.size());
+    for (const auto& item : idx) {
+        labels.push_back(item.serviceName);
+    }
 
     // Flush any pending keyboard inputs to avoid auto-cancel/auto-enter on transition
     M5Cardputer.update();
@@ -47,14 +56,18 @@ Entry EntryController::handleEntrySelection() {
         delay(10);
     }
 
-    auto selectedIndex = verticalSelector.selectWithEntries(entryService.getVaultName(), entries, true, true);
+    auto selectedIndex = verticalSelector.select(entryService.getVaultName(), labels, true, true);
     log_e("[EntrySelection] Selected index: %d", selectedIndex);
 
-    if (selectedIndex == -1 || selectedIndex >= (int)entries.size()) {
+    if (selectedIndex == -1 || selectedIndex >= (int)idx.size()) {
         return entryService.getEmptyEntry();
     }
 
-    return entries[selectedIndex];
+    Entry selected;
+    if (!store.readEntry(static_cast<size_t>(selectedIndex), selected)) {
+        return entryService.getEmptyEntry();
+    }
+    return selected;
 }
 
 Field EntryController::handleFieldSelection(Entry& selectedEntry) {
@@ -72,7 +85,7 @@ Field EntryController::handleFieldSelection(Entry& selectedEntry) {
 
 bool EntryController::handleEntryCreation() {
     // Check max saved password
-    auto entryCount = entryService.getAllEntriesRef().size();
+    auto entryCount = EntryStore::getInstance().count();
     auto entryLimit = globalState.getMaxSavedPasswordCount();
     if (entryCount >= entryLimit) {
         display.topBar(I18n::tr("Passwords Limit"), false, false);
@@ -87,11 +100,10 @@ bool EntryController::handleEntryCreation() {
 
     // Get the last used username
     auto lastUsername = globalState.getLastUsedUsername();
-    if (lastUsername.empty()) {
-        const auto& entries = entryService.getAllEntriesRef();
-
-        if (!entries.empty()) {
-            lastUsername = entries.back().getUsername();
+    if (lastUsername.empty() && entryCount > 0) {
+        Entry lastEntry;
+        if (EntryStore::getInstance().readEntry(entryCount - 1, lastEntry)) {
+            lastUsername = lastEntry.getUsername();
         }
     }
 
@@ -103,7 +115,7 @@ bool EntryController::handleEntryCreation() {
     notes = notes.empty() ? "No notes" : notes;
 
     auto entry = Entry(title, username, password, notes);
-    entryService.addEntry(entry);
+    EntryStore::getInstance().addEntry(entry);
     globalState.setLastUsedUsername(username);
     display.topBar(I18n::tr("Password added"), false, false);
     display.subMessage(I18n::tr("Successfully created"), 1000);
@@ -117,7 +129,21 @@ bool EntryController::handleEntryUpdate(Entry& entry, Field& field) {
     }
 
     field.setValue(value);
-    entryService.updateField(entry, field);
+    const std::string& fieldName = field.getLabel();
+    if (fieldName == "Title" || fieldName == "标题") {
+        entry.setServiceName(value);
+    } else if (fieldName == "User" || fieldName == "账号") {
+        entry.setUsername(value);
+    } else if (fieldName == "Mail" || fieldName == "邮箱") {
+        entry.setEmail(value);
+    } else if (fieldName == "Pass" || fieldName == "密码") {
+        entry.setPassword(value);
+    } else if (fieldName == "Web" || fieldName == "网址") {
+        entry.setWebsite(value);
+    } else if (fieldName == "Note" || fieldName == "备注") {
+        entry.setNotes(value);
+    }
+    EntryStore::getInstance().updateEntryById(entry.getId(), entry);
     display.subMessage(I18n::tr("Field updated"), 500);
     if (field.getLabel() == "User") {
         globalState.setLastUsedUsername(field.getValue());
@@ -137,15 +163,20 @@ bool EntryController::handleEntryDeletion() {
     }
 
     while (true) {
-        const auto& entries = entryService.getAllEntriesRef();
+        auto& store = EntryStore::getInstance();
+        const auto& idx = store.index();
         log_e("[EntryDeletion] Total entries: %u heap=%u max=%u",
-              (unsigned int)entries.size(), (unsigned int)ESP.getFreeHeap(), (unsigned int)ESP.getMaxAllocHeap());
-        if (entries.empty()) {
+              (unsigned int)idx.size(), (unsigned int)ESP.getFreeHeap(), (unsigned int)ESP.getMaxAllocHeap());
+        if (idx.empty()) {
             display.subMessage(I18n::tr("No passwords to delete"), 1500);
             break;
         }
 
-        auto labels = modelTransformer.toStrings(entries);
+        std::vector<std::string> labels;
+        labels.reserve(idx.size());
+        for (const auto& item : idx) {
+            labels.push_back(item.serviceName);
+        }
         std::vector<std::string> delLabels(labels.size(), "Del");
         auto selectedIndex = verticalSelector.select(I18n::tr("Select to remove"), labels, true, true, delLabels);
         log_e("[EntryDeletion] Selected index: %d", selectedIndex);
@@ -155,7 +186,7 @@ bool EntryController::handleEntryDeletion() {
         delay(200); // debounce in case of double input
         auto confirmation = confirmationSelector.select(I18n::tr("Erase Password"), I18n::tr("Delete ") + labels[selectedIndex] + " ?");
         if (confirmation) {
-            entryService.deleteEntry(entries[selectedIndex]);
+            store.deleteEntry(static_cast<size_t>(selectedIndex));
             entryUpdated = true;
         }
     }

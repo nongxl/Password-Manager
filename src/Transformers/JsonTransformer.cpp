@@ -371,8 +371,36 @@ std::string JsonTransformer::mergeEntriesAndCategoriesToJson(std::vector<Entry>&
           (unsigned int)entries.size(), (unsigned int)categories.size(),
           (unsigned int)ESP.getFreeHeap(), (unsigned int)ESP.getMaxAllocHeap());
 
+    // Exact pre-size calculation (pure integer math, 0 heap allocation)
+    // Prevents std::string 2x reallocation spike (e.g. 32KB -> 64KB) on fragmented heap.
+    auto escapedLen = [](const std::string& s) -> size_t {
+        size_t n = 2; // quotes
+        for (unsigned char c : s) {
+            if (c == '"' || c == '\\' || c == '\b' || c == '\f' || c == '\n' || c == '\r' || c == '\t') n += 2;
+            else if (c < 0x20) n += 6;
+            else n += 1;
+        }
+        return n;
+    };
+    size_t exactSize = 32; // {"categories":[],"entries":[]}
+    for (const auto& c : categories) {
+        exactSize += 64 + escapedLen(c.getName()) + escapedLen(c.getColorCode()) + escapedLen(c.getIconPath());
+    }
+    for (const auto& e : entries) {
+        exactSize += 220
+            + escapedLen(e.getId()) + escapedLen(e.getServiceName()) + escapedLen(e.getUsername())
+            + escapedLen(e.getEmail()) + escapedLen(e.getPassword()) + escapedLen(e.getWebsite())
+            + escapedLen(e.getNotes()) + escapedLen(e.getNotes2()) + escapedLen(e.getNotes3())
+            + escapedLen(e.getLink());
+    }
+    log_e("[JSON] Save exactSize~=%uB heap=%u max=%u",
+          (unsigned int)exactSize, (unsigned int)ESP.getFreeHeap(), (unsigned int)ESP.getMaxAllocHeap());
+
     // Zero-overhead streaming serialization (no ArduinoJson DOM pool)
     std::string jsonContent;
+    if (ESP.getMaxAllocHeap() >= exactSize) {
+        jsonContent.reserve(exactSize);
+    }
     jsonContent += "{\"categories\":[";
 
     for (size_t i = 0; i < categories.size(); ++i) {

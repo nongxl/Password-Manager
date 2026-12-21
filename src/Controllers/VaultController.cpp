@@ -2,6 +2,7 @@
 #include <Services/I18nService.h>
 #include "VaultController.h"
 #include "Services/CsvService.h"
+#include "Services/EntryStore.h"
 
 VaultController::VaultController(IView& display, 
                                  IInput& input, 
@@ -69,6 +70,7 @@ ActionEnum VaultController::actionVaultSelected() {
     }
 
     // Release vault entries and categories immediately when closing vault
+    EntryStore::getInstance().clear();
     std::vector<Entry> emptyEntries;
     entryService.setEntries(emptyEntries);
     std::vector<Category> emptyCategories;
@@ -154,14 +156,15 @@ bool VaultController::handleVaultSave() {
         return false;
     }
 
-    // Zero-copy read of entries for streaming JSON serialization (avoids 145-entry deep copy OOM)
-    auto& entries = const_cast<std::vector<Entry>&>(entryService.getAllEntriesRef());
+    // Stream entries straight from SPIFFS EntryStore into JSON (no full Entry vector in RAM)
     auto categories = categoryService.getAllCategories();
+    std::string jsonData;
+    if (!EntryStore::getInstance().exportToJson(jsonData, categories)) {
+        display.subMessage(I18n::tr("Out of memory"), 2000);
+        return false;
+    }
 
-    // transform to JSON
-    auto jsonData = jsonTransformer.mergeEntriesAndCategoriesToJson(entries, categories);
-
-    // Free categories copy early (do NOT clear entries - it references the live repository)
+    // Free categories copy early
     categories.clear(); categories.shrink_to_fit();
 
     // Generate NEW salt for this save (enhances security and avoids SD read)
@@ -382,16 +385,9 @@ bool VaultController::loadVaultFromBinary(std::vector<uint8_t>& vaultBinary, std
         return false;
     }
 
-    std::vector<Entry> entries;
-    std::vector<Category> categories;
-    try {
-        jsonTransformer.extractEntriesAndCategoriesFromJson(decryptedData, entries, categories);
-    } catch (const std::exception& e) {
-        std::string msg = "OOM n=" + std::to_string(entries.size())
-                        + " j=" + std::to_string(decryptedData.size())
-                        + " f=" + std::to_string(ESP.getFreeHeap());
-        log_e("[Vault] %s err=%s max=%u", msg.c_str(), e.what(), (unsigned int)ESP.getMaxAllocHeap());
-        display.subMessage(msg, 8000);
+    // Index entries directly into SPIFFS EntryStore (only serviceName/offset/length kept in RAM)
+    if (!EntryStore::getInstance().loadFromPlainJson(decryptedData)) {
+        display.subMessage("SPIFFS index failed", 2000);
         return false;
     }
 
@@ -399,16 +395,14 @@ bool VaultController::loadVaultFromBinary(std::vector<uint8_t>& vaultBinary, std
     decryptedData.clear();
     decryptedData.shrink_to_fit();
 
-    try {
-        entryService.setEntries(entries);
-        entryService.setContainerName(vaultName);
-        categoryService.setCategories(categories);
-    } catch (const std::exception& e) {
-        display.subMessage("SET OOM: " + std::string(e.what()), 5000);
-        return false;
-    }
+    std::vector<Entry> emptyEntries;
+    entryService.setEntries(emptyEntries);
+    entryService.setContainerName(vaultName);
+    std::vector<Category> emptyCategories;
+    categoryService.setCategories(emptyCategories);
     globalState.setLoadedVaultPassword(password);
-    log_e("[Vault] load done: heap=%u max=%u",
+    log_e("[Vault] load done: count=%u heap=%u max=%u",
+          (unsigned int)EntryStore::getInstance().count(),
           (unsigned int)ESP.getFreeHeap(), (unsigned int)ESP.getMaxAllocHeap());
 
     return true;
