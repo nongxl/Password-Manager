@@ -1,15 +1,21 @@
 #include "SdService.h"
 #include <cstring>
 
+#ifdef FSPI
+SdService::SdService() : sdCardSPI(FSPI) {}
+#else
 SdService::SdService() {}
+#endif
 
 bool SdService::begin() {
-    sdCardSPI.begin(
-        globalState.getSdCardCLKPin(),
-        globalState.getSdCardMISOPin(),
-        globalState.getSdCardMOSIPin(),
-        globalState.getSdCardCSPin()
-    );
+    if (!sdCardSPI.begin(
+            globalState.getSdCardCLKPin(),
+            globalState.getSdCardMISOPin(),
+            globalState.getSdCardMOSIPin(),
+            globalState.getSdCardCSPin())) {
+        sdCardMounted = false;
+        return false;
+    }
     delay(10);
 
     if (!SD.begin(globalState.getSdCardCSPin(), sdCardSPI)) {
