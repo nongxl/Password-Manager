@@ -175,6 +175,14 @@ char getInitialLetter(const std::string& text) {
 
     // 3-byte UTF-8 Chinese character (U+0800 .. U+FFFF)
     if ((c & 0xF0) == 0xE0 && i + 2 < text.size()) {
+        auto& ime = IME::getInstance();
+        if (!ime.loaded()) {
+            ime.begin();
+        }
+        char init = ime.getPinyinInitial(text.data() + i, 3);
+        if (init >= 'a' && init <= 'z') {
+            return static_cast<char>(init - 'a' + 'A');
+        }
         uint32_t cp = ((static_cast<uint32_t>(c & 0x0F)) << 12) |
                       ((static_cast<uint32_t>(static_cast<unsigned char>(text[i + 1]) & 0x3F)) << 6) |
                       static_cast<uint32_t>(static_cast<unsigned char>(text[i + 2]) & 0x3F);
