@@ -111,6 +111,39 @@ bool IME::readWord(uint32_t i, String &out)
     return true;
 }
 
+char IME::getPinyinInitial(const char *utf8, size_t len) const
+{
+    if (!utf8 || len == 0)
+        return 0;
+    unsigned char c0 = static_cast<unsigned char>(utf8[0]);
+    if (c0 < 0x80)
+    {
+        if (c0 >= 'A' && c0 <= 'Z')
+            return static_cast<char>(c0 + 32);
+        return static_cast<char>(c0);
+    }
+    if (!_loaded || !_blob || _scheme != PINYIN)
+        return 0;
+    for (uint32_t i = 0; i < _count; i++)
+    {
+        const uint8_t *rec = _blob + _recordBase + (size_t)i * _recordSize;
+        const uint8_t *ref = rec + _codeLen;
+        size_t off = (size_t)ref[0] | ((size_t)ref[1] << 8) | ((size_t)ref[2] << 16);
+        size_t wlen = ref[3];
+        if (wlen == len && off + wlen <= _poolBytes)
+        {
+            if (memcmp(_blob + _poolBase + off, utf8, len) == 0)
+            {
+                unsigned char ch = rec[0];
+                if (ch >= 'A' && ch <= 'Z')
+                    ch += 32;
+                return static_cast<char>(ch);
+            }
+        }
+    }
+    return 0;
+}
+
 void IME::setActive(bool on)
 {
     _active = on;

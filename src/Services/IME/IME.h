@@ -64,6 +64,10 @@ public:
     // True when there is something to draw in the candidate bar.
     bool composing() const { return _code.length() > 0; }
 
+    // Look up the lowercase pinyin initial ('a'-'z') for a single UTF-8 char.
+    // Returns 0 if not found or if dictionary is unavailable.
+    char getPinyinInitial(const char *utf8, size_t len) const;
+
     //////////////////////////////////
     // SINGLETON
     static IME &getInstance()

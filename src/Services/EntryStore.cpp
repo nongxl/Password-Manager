@@ -1,9 +1,14 @@
 #include "EntryStore.h"
 #include <Services/CryptoService.h>
+#include <Services/IME/IME.h>
 #include <SPIFFS.h>
+#include <algorithm>
 #include <cstring>
 
 namespace {
+char computeSortInitial(const std::string& name);
+bool lessIndexItem(const EntryStore::IndexItem& a, const EntryStore::IndexItem& b);
+
 void appendLenPrefixedStr(std::vector<uint8_t>& buf, const std::string& s) {
     uint16_t len = static_cast<uint16_t>(s.size() > 65535 ? 65535 : s.size());
     const uint8_t* lp = reinterpret_cast<const uint8_t*>(&len);
@@ -290,10 +295,12 @@ bool EntryStore::loadFromPlainJson(const std::string& json) {
         item.serviceName = e.getServiceName();
         item.offset = offset;
         item.length = length;
+        item.sortInitial = computeSortInitial(item.serviceName);
         index_.push_back(std::move(item));
     }
 
     f.close();
+    std::sort(index_.begin(), index_.end(), lessIndexItem);
     log_e("[EntryStore] indexed %u encrypted entries on SPIFFS, heap=%u max=%u",
           (unsigned int)index_.size(),
           (unsigned int)ESP.getFreeHeap(),
@@ -341,6 +348,31 @@ bool EntryStore::readEntry(size_t idx, Entry& out) const {
 }
 
 namespace {
+size_t utf8CharLen(unsigned char c) {
+    if (c < 0x80) return 1;
+    if ((c & 0xE0) == 0xC0) return 2;
+    if ((c & 0xF0) == 0xE0) return 3;
+    if ((c & 0xF8) == 0xF0) return 4;
+    return 1;
+}
+
+char computeSortInitial(const std::string& name) {
+    if (name.empty()) return 0;
+    unsigned char c0 = static_cast<unsigned char>(name[0]);
+    if (c0 < 0x80) {
+        if (c0 >= 'A' && c0 <= 'Z') return static_cast<char>(c0 + 32);
+        return static_cast<char>(c0);
+    }
+    auto& ime = IME::getInstance();
+    if (!ime.loaded()) {
+        ime.begin();
+    }
+    size_t clen = utf8CharLen(c0);
+    if (clen > name.size()) clen = name.size();
+    char init = ime.getPinyinInitial(name.data(), clen);
+    return init ? init : static_cast<char>(c0);
+}
+
 bool lessIgnoreCase(const std::string& a, const std::string& b) {
     size_t n = a.size() < b.size() ? a.size() : b.size();
     for (size_t i = 0; i < n; ++i) {
@@ -351,6 +383,13 @@ bool lessIgnoreCase(const std::string& a, const std::string& b) {
         if (ca != cb) return ca < cb;
     }
     return a.size() < b.size();
+}
+
+bool lessIndexItem(const EntryStore::IndexItem& a, const EntryStore::IndexItem& b) {
+    unsigned char ia = static_cast<unsigned char>(a.sortInitial);
+    unsigned char ib = static_cast<unsigned char>(b.sortInitial);
+    if (ia != ib) return ia < ib;
+    return lessIgnoreCase(a.serviceName, b.serviceName);
 }
 
 void appendJsonEscaped(std::string& out, const std::string& s) {
@@ -416,9 +455,10 @@ bool EntryStore::addEntry(const Entry& entry) {
     item.serviceName = entry.getServiceName();
     item.offset = offset;
     item.length = length;
+    item.sortInitial = computeSortInitial(item.serviceName);
 
     auto it = index_.begin();
-    while (it != index_.end() && lessIgnoreCase(it->serviceName, item.serviceName)) {
+    while (it != index_.end() && lessIndexItem(*it, item)) {
         ++it;
     }
     index_.insert(it, std::move(item));
@@ -444,13 +484,14 @@ bool EntryStore::updateEntry(size_t idx, const Entry& entry) {
     item.serviceName = entry.getServiceName();
     item.offset = offset;
     item.length = length;
+    item.sortInitial = computeSortInitial(item.serviceName);
 
     if (oldName == item.serviceName) {
         index_[idx] = std::move(item);
     } else {
         index_.erase(index_.begin() + idx);
         auto it = index_.begin();
-        while (it != index_.end() && lessIgnoreCase(it->serviceName, item.serviceName)) {
+        while (it != index_.end() && lessIndexItem(*it, item)) {
             ++it;
         }
         index_.insert(it, std::move(item));
@@ -459,6 +500,7 @@ bool EntryStore::updateEntry(size_t idx, const Entry& entry) {
 }
 
 bool EntryStore::updateEntryById(const std::string& id, const Entry& entry) {
+    if (id.empty()) return false;
     Entry tmp;
     for (size_t i = 0; i < index_.size(); ++i) {
         if (readEntry(i, tmp) && tmp.getId() == id) {
@@ -475,6 +517,7 @@ bool EntryStore::deleteEntry(size_t idx) {
 }
 
 bool EntryStore::deleteEntryById(const std::string& id) {
+    if (id.empty()) return false;
     Entry tmp;
     for (size_t i = 0; i < index_.size(); ++i) {
         if (readEntry(i, tmp) && tmp.getId() == id) {

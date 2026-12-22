@@ -60,11 +60,14 @@ Entry EntryController::handleEntrySelection() {
     log_e("[EntrySelection] Selected index: %d", selectedIndex);
 
     if (selectedIndex == -1 || selectedIndex >= (int)idx.size()) {
+        selectedEntryIndex_ = static_cast<size_t>(-1);
         return entryService.getEmptyEntry();
     }
 
+    selectedEntryIndex_ = static_cast<size_t>(selectedIndex);
     Entry selected;
-    if (!store.readEntry(static_cast<size_t>(selectedIndex), selected)) {
+    if (!store.readEntry(selectedEntryIndex_, selected)) {
+        selectedEntryIndex_ = static_cast<size_t>(-1);
         return entryService.getEmptyEntry();
     }
     return selected;
@@ -143,7 +146,14 @@ bool EntryController::handleEntryUpdate(Entry& entry, Field& field) {
     } else if (fieldName == "Note" || fieldName == "备注") {
         entry.setNotes(value);
     }
-    EntryStore::getInstance().updateEntryById(entry.getId(), entry);
+    auto& store = EntryStore::getInstance();
+    bool updated = false;
+    if (selectedEntryIndex_ < store.count()) {
+        updated = store.updateEntry(selectedEntryIndex_, entry);
+    }
+    if (!updated) {
+        updated = store.updateEntryById(entry.getId(), entry);
+    }
     display.subMessage(I18n::tr("Field updated"), 250);
     if (field.getLabel() == "User") {
         globalState.setLastUsedUsername(field.getValue());

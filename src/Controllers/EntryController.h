@@ -61,6 +61,7 @@ private:
     NvsService& nvsService;
     ModelTransformer& modelTransformer;
 
+    size_t selectedEntryIndex_ = static_cast<size_t>(-1);
     GlobalState& globalState = GlobalState::getInstance();
 };
 

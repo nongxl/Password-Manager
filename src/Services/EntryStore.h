@@ -18,6 +18,7 @@ public:
         std::string serviceName;
         uint32_t offset = 0;
         uint32_t length = 0;
+        char sortInitial = 0;
     };
 
     static EntryStore& getInstance() {
