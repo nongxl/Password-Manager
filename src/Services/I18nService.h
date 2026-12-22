@@ -1,15 +1,19 @@
 #ifndef I18N_SERVICE_H
 #define I18N_SERVICE_H
 
+#include <cstring>
 #include <string>
-#include <unordered_map>
 #include <States/GlobalState.h>
 
 class I18n {
 public:
     static std::string tr(const std::string& key) {
         if (GlobalState::getInstance().getSelectedLanguage() == "Chinese") {
-            static const std::unordered_map<std::string, std::string> dict = {
+            struct Entry {
+                const char* en;
+                const char* zh;
+            };
+            static constexpr Entry kDict[] = {
                 {"Settings", "设置"},
                 {" Keyboard ", "键盘"},
                 {"Brightness", "亮度"},
@@ -136,9 +140,10 @@ public:
                 {"Rec failed", "录音启动失败"},
                 {"Play failed", "播放失败"}
             };
-            auto it = dict.find(key);
-            if (it != dict.end()) {
-                return it->second;
+            for (const auto& entry : kDict) {
+                if (std::strcmp(entry.en, key.c_str()) == 0) {
+                    return std::string(entry.zh);
+                }
             }
         }
         return key;
