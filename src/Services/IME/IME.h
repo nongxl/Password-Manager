@@ -128,7 +128,7 @@ private:
     // header (6 in current tables). Set at begin().
     int _codeLen = 6;
     int _recordSize = 6 + POOLREF_SIZE;
-    // Max code letters the user can type, by scheme (wubi 4, pinyin 6, shuang 2).
+    // Max code letters the user can type, by scheme (wubi 4, pinyin 16 for phrases, shuang 2).
     int _maxCode = 4;
     Scheme _scheme = WUBI;
 
