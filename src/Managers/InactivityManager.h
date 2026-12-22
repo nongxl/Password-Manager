@@ -3,6 +3,7 @@
 
 #include "../Views/IView.h"
 #include "../Services/EntryService.h"
+#include "../Services/EntryStore.h"
 #include "../States/GlobalState.h"
 #include <chrono>
 #include <Arduino.h>
@@ -80,6 +81,8 @@ public:
 
     void lockVault() {
         shutdownScreen();
+        EntryStore::getInstance().clear();
+        globalState.clearLoadedVaultPassword();
         globalState.setVaultIsLocked(true);
         isShutdown = true;
         isLocked = true;

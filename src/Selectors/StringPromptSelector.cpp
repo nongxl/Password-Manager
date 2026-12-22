@@ -44,9 +44,6 @@ std::string StringPromptSelector::select(
             display.animateFrame();
         }
         key = input.handler();
-        if (key != KEY_NONE) {
-            Serial.printf("[Selector] Key received: 0x%02X (%d)\n", key, key);
-        }
 
         if (M5Cardputer.Keyboard.isChange()) {
             display.stringPrompt(label, output, backButton, minLength);

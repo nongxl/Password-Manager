@@ -7,12 +7,22 @@
 
 CryptoService::CryptoService() {}
 
+namespace {
+void fillHardwareRandomBytes(uint8_t* buf, size_t len) {
+    if (!buf || len == 0) {
+        return;
+    }
+    // Offline device (no Wi-Fi/BLE): enable internal SAR ADC entropy source
+    // temporarily so esp_fill_random() produces true hardware entropy.
+    bootloader_random_enable();
+    esp_fill_random(buf, len);
+    bootloader_random_disable();
+}
+} // namespace
+
 std::vector<uint8_t> CryptoService::generateHardwareRandom(size_t size) {
-    // Get entropy from esp32 HRNG
     std::vector<uint8_t> randomData(size);
-    // No need for bootloader_random_enable() in application context
-    esp_fill_random(randomData.data(), randomData.size());
-    
+    fillHardwareRandomBytes(randomData.data(), randomData.size());
     return randomData;
 }
 
@@ -35,6 +45,7 @@ std::string CryptoService::generateRandomString(size_t length) {
     std::string randomString;
     randomString.reserve(length);
 
+    bootloader_random_enable();
     while (randomString.size() < length) {
         uint8_t buf[32];
         esp_fill_random(buf, sizeof(buf));
@@ -45,6 +56,7 @@ std::string CryptoService::generateRandomString(size_t length) {
         }
         secureZero(buf, sizeof(buf));
     }
+    bootloader_random_disable();
 
     return randomString;
 }
@@ -260,8 +272,7 @@ std::string CryptoService::decryptWithPassphrase(const std::vector<uint8_t>& enc
 
 std::vector<uint8_t> CryptoService::generateSalt(size_t saltSize) {
     std::vector<uint8_t> salt(saltSize);
-    // No need for bootloader_random_enable() in application context
-    esp_fill_random(salt.data(), salt.size());
+    fillHardwareRandomBytes(salt.data(), salt.size());
     return salt;
 }
 

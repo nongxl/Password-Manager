@@ -1,4 +1,5 @@
 #include "SdService.h"
+#include <cstring>
 
 SdService::SdService() {}
 
@@ -197,6 +198,35 @@ bool SdService::deleteFile(const std::string& filePath) {
         return SD.remove(filePath.c_str());
     }
     return false;
+}
+
+bool SdService::secureDeleteFile(const std::string& filePath) {
+    if (!sdCardMounted || filePath.empty() || !SD.exists(filePath.c_str())) {
+        return false;
+    }
+
+    File file = SD.open(filePath.c_str(), "r+");
+    if (file) {
+        size_t fileSize = file.size();
+        if (fileSize > 0) {
+            uint8_t zeroBuf[512];
+            std::memset(zeroBuf, 0, sizeof(zeroBuf));
+            file.seek(0);
+            size_t remaining = fileSize;
+            while (remaining > 0) {
+                size_t chunk = remaining < sizeof(zeroBuf) ? remaining : sizeof(zeroBuf);
+                size_t written = file.write(zeroBuf, chunk);
+                if (written == 0) {
+                    break;
+                }
+                remaining -= written;
+            }
+            file.flush();
+        }
+        file.close();
+    }
+
+    return SD.remove(filePath.c_str());
 }
 
 bool SdService::validateVaultFile(const std::string& filePath) {

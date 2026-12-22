@@ -28,8 +28,6 @@ char CardputerInput::handler() {
 
         if (M5Cardputer.Keyboard.isPressed()) {
             Keyboard_Class::KeysState status = M5Cardputer.Keyboard.keysState();
-            Serial.printf("[Input] Pressed count: %d, ctrl: %d, fn: %d, shift: %d, word_empty: %d\n", 
-                          (int)M5Cardputer.Keyboard.keyList().size(), status.ctrl, status.fn, status.shift, status.word.empty());
 
             if (status.enter) { // go to next menu
                 heldKey = KEY_NONE;
@@ -40,7 +38,6 @@ char CardputerInput::handler() {
                 if (millis() - lastImeToggle > 350) { 
                     lastImeToggle = millis();
                     heldKey = KEY_NONE;
-                    Serial.println("[Input] Triggering KEY_IME_TOGGLE!");
                     return KEY_IME_TOGGLE;
                 }
             }

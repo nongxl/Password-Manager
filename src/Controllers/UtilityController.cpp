@@ -1,5 +1,6 @@
 #include "UtilityController.h"
 #include <Services/I18nService.h>
+#include <Services/EntryStore.h>
 #include <Services/IME/IME.h>
 #include <Views/ThemeStyle.h>
 #include <M5Cardputer.h>
@@ -287,11 +288,13 @@ void UtilityController::handleInactivity() {
     input.waitPress();
     ledService.clearLed();
     display.setBrightness(globalState.getSelectedScreenBrightness());
+    EntryStore::getInstance().clear();
+    globalState.clearLoadedVaultPassword();
     if (!globalState.getLoadedVaultPath().empty()) {
         display.topBar(I18n::tr("Inactivity"), false, false);
         display.subMessage(I18n::tr("Vault has been locked"), 3000);
         globalState.setLoadedVaultPath("");
-        globalState.setLoadedVaultPassword("");
+        globalState.setLoadedVaultIsNvs(false);
         globalState.setVaultIsLocked(false);
     }
 }

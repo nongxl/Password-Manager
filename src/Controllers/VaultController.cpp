@@ -69,8 +69,11 @@ ActionEnum VaultController::actionVaultSelected() {
         }
     }
 
-    // Release vault entries and categories immediately when closing vault
+    // Release vault entries, categories and master password immediately when closing vault
     EntryStore::getInstance().clear();
+    globalState.clearLoadedVaultPassword();
+    globalState.setLoadedVaultPath("");
+    globalState.setLoadedVaultIsNvs(false);
     std::vector<Entry> emptyEntries;
     entryService.setEntries(emptyEntries);
     std::vector<Category> emptyCategories;
@@ -104,21 +107,28 @@ bool VaultController::handleVaultCreation() {
         }
     }
 
-    // Get the password
+    // Get the password (enforce minimum 8 characters for new vaults)
+    constexpr size_t MIN_MASTER_PASSWORD_LEN = 8;
     std::string pass1 = "";
     std::string pass2 = "";
     do {
-        pass1 = stringPromptSelector.select(I18n::tr("Vault Password"), I18n::tr("Enter master password"), "", false, true);
-        pass2 = stringPromptSelector.select(I18n::tr("Repeat Password"), I18n::tr("Repeat master password"), "", false, true);
+        if (!pass1.empty()) CryptoService::secureZero(&pass1[0], pass1.size());
+        if (!pass2.empty()) CryptoService::secureZero(&pass2[0], pass2.size());
+        pass1 = stringPromptSelector.select(I18n::tr("Vault Password"), I18n::tr("Enter master pwd (8+)"), "", false, true, false, MIN_MASTER_PASSWORD_LEN);
+        pass2 = stringPromptSelector.select(I18n::tr("Repeat Password"), I18n::tr("Repeat master pwd (8+)"), "", false, true, false, MIN_MASTER_PASSWORD_LEN);
         if (pass1 != pass2) {display.subMessage(I18n::tr("Do not match"), 2000);}
     } while (pass1 != pass2);
-    
+    if (!pass2.empty()) {
+        CryptoService::secureZero(&pass2[0], pass2.size());
+        pass2.clear();
+    }
 
     // Encrypt empty json struct using AES-256-GCM (PMV2)
     display.subMessage(I18n::tr("Creating vault..."), 0);
     auto jsonEmpty = jsonTransformer.emptyJsonStructure();
     std::vector<uint8_t> finalData;
     if (!cryptoService.encryptVaultV2(jsonEmpty, pass1, finalData)) {
+        if (!pass1.empty()) CryptoService::secureZero(&pass1[0], pass1.size());
         display.subMessage("Encrypt failed", 2000);
         return false;
     }
@@ -130,6 +140,7 @@ bool VaultController::handleVaultCreation() {
     auto confirmation = sdService.writeBinaryFile(vaultPath, finalData);
     sdService.close();
     if (!confirmation) {
+        if (!pass1.empty()) CryptoService::secureZero(&pass1[0], pass1.size());
         return false;
     }
     // New content in this directory, remove cached elements
@@ -137,6 +148,7 @@ bool VaultController::handleVaultCreation() {
 
     // Update state
     globalState.setLoadedVaultPassword(pass1);
+    if (!pass1.empty()) CryptoService::secureZero(&pass1[0], pass1.size());
     globalState.setLoadedVaultPath(vaultPath);
     globalState.setLoadedVaultIsNvs(false);
     return true;
@@ -167,7 +179,11 @@ bool VaultController::handleVaultSave() {
     std::vector<uint8_t> finalData;
     bool ok = cryptoService.encryptVaultV2(jsonData, loadedVaultPassword, finalData);
 
-    // Free and zeroize JSON string early
+    // Zeroize local password copy and JSON string early
+    if (!loadedVaultPassword.empty()) {
+        CryptoService::secureZero(&loadedVaultPassword[0], loadedVaultPassword.size());
+        loadedVaultPassword.clear();
+    }
     CryptoService::secureZero(&jsonData[0], jsonData.size());
     jsonData.clear(); jsonData.shrink_to_fit();
 
@@ -444,7 +460,12 @@ bool VaultController::loadNvsVault() {
     auto vaultName = nvsService.getString(globalState.getNvsVaultName(), "NVS Vault");
     globalState.setLoadedVaultPath("NVS");
     globalState.setLoadedVaultIsNvs(true);
-    if (!loadVaultFromBinary(vaultBinary, vaultName, password)) {
+    bool loaded = loadVaultFromBinary(vaultBinary, vaultName, password);
+    if (!password.empty()) {
+        CryptoService::secureZero(&password[0], password.size());
+        password.clear();
+    }
+    if (!loaded) {
         globalState.setLoadedVaultPath("");
         globalState.setLoadedVaultIsNvs(false);
         display.subMessage(I18n::tr("Invalid Password"), 2000);
@@ -469,7 +490,12 @@ bool VaultController::loadDataFromEncryptedFile(std::string path) {
     display.subMessage(I18n::tr("Loading..."), 0);
 
     auto vaultName = sdService.getFileName(path);
-    if (!loadVaultFromBinary(vaultBinary, vaultName, password)) {
+    bool loaded = loadVaultFromBinary(vaultBinary, vaultName, password);
+    if (!password.empty()) {
+        CryptoService::secureZero(&password[0], password.size());
+        password.clear();
+    }
+    if (!loaded) {
         return false;
     }
 
@@ -600,39 +626,50 @@ bool VaultController::handleCsvImport() {
 
         bool isValid = false;
         if (!oldVaultBinary.empty()) {
-            size_t saltSize = globalState.getSaltSize();
-            size_t checksumSize = globalState.getChecksumSize();
-
-            if (oldVaultBinary.size() > saltSize + checksumSize) {
-                // Slice directly from binary - NO VaultFile copy
-                std::vector<uint8_t> oldSalt(oldVaultBinary.begin(), oldVaultBinary.begin() + saltSize);
-                std::vector<uint8_t> oldChecksum(oldVaultBinary.begin() + saltSize, oldVaultBinary.begin() + saltSize + checksumSize);
-                std::vector<uint8_t> oldEncrypted(oldVaultBinary.begin() + saltSize + checksumSize, oldVaultBinary.end());
-
-                // Free original binary immediately - now only 3 slices (~1x) remain
+            if (CryptoService::isVaultV2(oldVaultBinary)) {
+                std::string oldDecrypted;
+                isValid = cryptoService.decryptVaultV2(oldVaultBinary, verifyPassword, oldDecrypted);
                 oldVaultBinary.clear();
                 oldVaultBinary.shrink_to_fit();
+                if (!oldDecrypted.empty()) {
+                    CryptoService::secureZero(&oldDecrypted[0], oldDecrypted.size());
+                    oldDecrypted.clear();
+                    oldDecrypted.shrink_to_fit();
+                }
+            } else {
+                size_t saltSize = globalState.getSaltSize();
+                size_t checksumSize = globalState.getChecksumSize();
 
-                Serial.printf("[Import CSV] salt=%d chk=%d enc=%d\n",
-                              (int)oldSalt.size(), (int)oldChecksum.size(), (int)oldEncrypted.size());
+                if (oldVaultBinary.size() > saltSize + checksumSize) {
+                    // Slice directly from binary - NO VaultFile copy
+                    std::vector<uint8_t> oldSalt(oldVaultBinary.begin(), oldVaultBinary.begin() + saltSize);
+                    std::vector<uint8_t> oldChecksum(oldVaultBinary.begin() + saltSize, oldVaultBinary.begin() + saltSize + checksumSize);
+                    std::vector<uint8_t> oldEncrypted(oldVaultBinary.begin() + saltSize + checksumSize, oldVaultBinary.end());
 
-                try {
-                    auto oldDecrypted = cryptoService.decryptWithPassphrase(oldEncrypted, verifyPassword, oldSalt);
-                    oldEncrypted.clear(); oldEncrypted.shrink_to_fit();
-                    oldSalt.clear(); oldSalt.shrink_to_fit();
+                    // Free original binary immediately - now only 3 slices (~1x) remain
+                    oldVaultBinary.clear();
+                    oldVaultBinary.shrink_to_fit();
 
-                    if (!oldDecrypted.empty()) {
-                        auto calcChecksum = cryptoService.generateChecksum(oldDecrypted, globalState.getChecksumSize());
-                        oldDecrypted.clear(); oldDecrypted.shrink_to_fit();
-                        isValid = (calcChecksum == oldChecksum);
-                        Serial.printf("[Import CSV] Checksum match: %s\n", isValid ? "YES" : "NO");
-                    } else {
-                        Serial.println("[Import CSV] Decrypted empty");
+                    try {
+                        auto oldDecrypted = cryptoService.decryptWithPassphrase(oldEncrypted, verifyPassword, oldSalt);
+                        oldEncrypted.clear(); oldEncrypted.shrink_to_fit();
+                        oldSalt.clear(); oldSalt.shrink_to_fit();
+
+                        if (!oldDecrypted.empty()) {
+                            auto calcChecksum = cryptoService.generateChecksum(oldDecrypted, globalState.getChecksumSize());
+                            CryptoService::secureZero(&oldDecrypted[0], oldDecrypted.size());
+                            oldDecrypted.clear(); oldDecrypted.shrink_to_fit();
+                            isValid = (calcChecksum == oldChecksum);
+                        }
+                    } catch (...) {
                     }
-                } catch (...) {
-                    Serial.println("[Import CSV] Decryption exception");
                 }
             }
+        }
+
+        if (!verifyPassword.empty()) {
+            CryptoService::secureZero(&verifyPassword[0], verifyPassword.size());
+            verifyPassword.clear();
         }
 
         if (!isValid) {
@@ -655,6 +692,9 @@ bool VaultController::handleCsvImport() {
     }
 
     auto importedEntries = CsvService::parseCsvContent(csvContent);
+    if (!csvContent.empty()) {
+        CryptoService::secureZero(&csvContent[0], csvContent.size());
+    }
     csvContent.clear();
     csvContent.shrink_to_fit();
 
@@ -665,13 +705,20 @@ bool VaultController::handleCsvImport() {
         return false;
     }
 
+    constexpr size_t MIN_MASTER_PASSWORD_LEN = 8;
     std::string pass1 = "";
     std::string pass2 = "";
     do {
-        pass1 = stringPromptSelector.select(I18n::tr("New Vault Password"), I18n::tr("Enter new master pwd"), "", false, true, false);
-        pass2 = stringPromptSelector.select(I18n::tr("Repeat Password"), I18n::tr("Repeat new master pwd"), "", false, true, false);
+        if (!pass1.empty()) CryptoService::secureZero(&pass1[0], pass1.size());
+        if (!pass2.empty()) CryptoService::secureZero(&pass2[0], pass2.size());
+        pass1 = stringPromptSelector.select(I18n::tr("New Vault Password"), I18n::tr("Enter master pwd (8+)"), "", false, true, false, MIN_MASTER_PASSWORD_LEN);
+        pass2 = stringPromptSelector.select(I18n::tr("Repeat Password"), I18n::tr("Repeat master pwd (8+)"), "", false, true, false, MIN_MASTER_PASSWORD_LEN);
         if (pass1 != pass2) { display.subMessage(I18n::tr("Do not match"), 2000); }
     } while (pass1 != pass2);
+    if (!pass2.empty()) {
+        CryptoService::secureZero(&pass2[0], pass2.size());
+        pass2.clear();
+    }
 
     display.subMessage(I18n::tr("Encrypting Vault..."), 0);
 
@@ -692,6 +739,7 @@ bool VaultController::handleCsvImport() {
     jsonData.shrink_to_fit();
 
     if (!ok) {
+        if (!pass1.empty()) CryptoService::secureZero(&pass1[0], pass1.size());
         display.subMessage("Encrypt failed", 2000);
         return false;
     }
@@ -705,20 +753,41 @@ bool VaultController::handleCsvImport() {
     sdService.close();
 
     if (!writeOk) {
+        if (!pass1.empty()) CryptoService::secureZero(&pass1[0], pass1.size());
         display.subMessage(I18n::tr("Failed to save vault"), 2000);
         return false;
     }
 
     sdService.removeCachedPath(globalState.getDefaultVaultPath());
     globalState.setLoadedVaultPassword(pass1);
+    if (!pass1.empty()) {
+        CryptoService::secureZero(&pass1[0], pass1.size());
+        pass1.clear();
+    }
     globalState.setLoadedVaultPath(vaultPath);
+    globalState.setLoadedVaultIsNvs(false);
 
     auto parentDir = sdService.getParentDirectory(vaultPath);
     nvsService.saveString(globalState.getNvsLastUsedVaultPath(), parentDir);
 
     display.topBar(vaultName, false, false);
     display.subMessage(I18n::tr("CSV Imported!"), 1200);
-    display.subMessage(I18n::tr("Delete plaintext CSV on SD!"), 2500);
+    if (confirmationSelector.select(I18n::tr("Secure Delete CSV"), I18n::tr("Wipe & delete CSV on SD?"))) {
+        if (sdService.begin()) {
+            bool wiped = sdService.secureDeleteFile(selectedCsvPath);
+            sdService.removeCachedPath(sdService.getParentDirectory(selectedCsvPath));
+            sdService.close();
+            if (wiped) {
+                display.subMessage(I18n::tr("CSV securely wiped!"), 1800);
+            } else {
+                display.subMessage(I18n::tr("Delete plaintext CSV on SD!"), 2500);
+            }
+        } else {
+            display.subMessage(I18n::tr("Delete plaintext CSV on SD!"), 2500);
+        }
+    } else {
+        display.subMessage(I18n::tr("Delete plaintext CSV on SD!"), 2500);
+    }
 
     Serial.printf("[Import CSV] Finished successfully. Saved %d entries to entryService.\n", (int)importedEntries.size());
 

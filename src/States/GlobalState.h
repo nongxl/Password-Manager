@@ -3,6 +3,7 @@
 
 #include <cstdint>
 #include <string>
+#include <mbedtls/platform_util.h>
 #include <Enums/ThemeEnum.h>
 
 class GlobalState {
@@ -154,7 +155,17 @@ public:
 
     // Mutateurs pour les informations du dernier coffre chargé
     void setLoadedVaultPath(const std::string& path) { loadedVaultPath = path; }
-    void setLoadedVaultPassword(const std::string& password) { loadedVaultPassword = password; }
+    void clearLoadedVaultPassword() {
+        if (!loadedVaultPassword.empty()) {
+            mbedtls_platform_zeroize(&loadedVaultPassword[0], loadedVaultPassword.size());
+            loadedVaultPassword.clear();
+            loadedVaultPassword.shrink_to_fit();
+        }
+    }
+    void setLoadedVaultPassword(const std::string& password) {
+        clearLoadedVaultPassword();
+        loadedVaultPassword = password;
+    }
     void setVaultIsLocked(bool locked) { vaultIsLocked = locked; }
     void setLoadedVaultIsNvs(bool isNvs) { loadedVaultIsNvs = isNvs; }
 
