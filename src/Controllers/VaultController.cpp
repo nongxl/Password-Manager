@@ -114,24 +114,20 @@ bool VaultController::handleVaultCreation() {
     } while (pass1 != pass2);
     
 
-    // Encrypt empty json struct
+    // Encrypt empty json struct using AES-256-GCM (PMV2)
     display.subMessage(I18n::tr("Creating vault..."), 0);
-    auto salt = cryptoService.generateSalt(globalState.getSaltSize());
     auto jsonEmpty = jsonTransformer.emptyJsonStructure();
-    auto checksum = cryptoService.generateChecksum(jsonEmpty, globalState.getChecksumSize());
-    auto jsonEncrypted = cryptoService.encryptWithPassphrase(jsonEmpty, pass1, salt);
-
-    // Create VaultFile to handle data
-    VaultFile vault = VaultFile(vaultPath, {});
-    vault.setSalt(salt);
-    vault.setChecksum(checksum);
-    vault.setEncryptedData(jsonEncrypted);
+    std::vector<uint8_t> finalData;
+    if (!cryptoService.encryptVaultV2(jsonEmpty, pass1, finalData)) {
+        display.subMessage("Encrypt failed", 2000);
+        return false;
+    }
     entryService.setContainerName(vaultName);
 
     // Save to SD card
     sdService.begin();
     sdService.ensureDirectory(globalState.getDefaultVaultPath());
-    auto confirmation = sdService.writeBinaryFile(vaultPath, vault.getData());
+    auto confirmation = sdService.writeBinaryFile(vaultPath, finalData);
     sdService.close();
     if (!confirmation) {
         return false;
@@ -167,27 +163,18 @@ bool VaultController::handleVaultSave() {
     // Free categories copy early
     categories.clear(); categories.shrink_to_fit();
 
-    // Generate NEW salt for this save (enhances security and avoids SD read)
-    auto salt = cryptoService.generateSalt(globalState.getSaltSize());
+    // Encrypt using AES-256-GCM (PMV2) with a fresh salt, nonce, and 100k PBKDF2 iterations
+    std::vector<uint8_t> finalData;
+    bool ok = cryptoService.encryptVaultV2(jsonData, loadedVaultPassword, finalData);
 
-    // Calculate data checksum
-    auto checksum = cryptoService.generateChecksum(jsonData, globalState.getChecksumSize());
-
-    // Encrypt data
-    auto encryptedData = cryptoService.encryptWithPassphrase(jsonData, loadedVaultPassword, salt);
-
-    // Free JSON string early
+    // Free and zeroize JSON string early
+    CryptoService::secureZero(&jsonData[0], jsonData.size());
     jsonData.clear(); jsonData.shrink_to_fit();
 
-    // Construct final binary payload directly
-    std::vector<uint8_t> finalData;
-    finalData.reserve(salt.size() + checksum.size() + encryptedData.size());
-    finalData.insert(finalData.end(), salt.begin(), salt.end());
-    finalData.insert(finalData.end(), checksum.begin(), checksum.end());
-    finalData.insert(finalData.end(), encryptedData.begin(), encryptedData.end());
-
-    // Free encryptedData early
-    encryptedData.clear(); encryptedData.shrink_to_fit();
+    if (!ok) {
+        display.subMessage("Encrypt failed", 2000);
+        return false;
+    }
 
     // Save
     bool confirmation = false;
@@ -342,55 +329,71 @@ bool VaultController::loadSdVault() {
 bool VaultController::loadVaultFromBinary(std::vector<uint8_t>& vaultBinary, std::string vaultName, const std::string& password) {
     size_t saltSize = globalState.getSaltSize();
     size_t checksumSize = globalState.getChecksumSize();
-    if (vaultBinary.size() <= saltSize + checksumSize) {
-        display.subMessage("File too short", 2000);
-        return false;
-    }
-
-    std::vector<uint8_t> salt(vaultBinary.begin(), vaultBinary.begin() + saltSize);
-    std::vector<uint8_t> savedChecksum(vaultBinary.begin() + saltSize, vaultBinary.begin() + saltSize + checksumSize);
-    // Erase header in-place without shrink_to_fit (avoids reallocating a second ~38KB contiguous buffer)
-    vaultBinary.erase(vaultBinary.begin(), vaultBinary.begin() + saltSize + checksumSize);
-
-    log_e("[Vault] load start: bin=%uB heap=%u max=%u",
-          (unsigned int)vaultBinary.size(), (unsigned int)ESP.getFreeHeap(), (unsigned int)ESP.getMaxAllocHeap());
-
-    // Bad password
     std::string decryptedData;
-    try {
-        decryptedData = cryptoService.decryptWithPassphrase(vaultBinary, password, salt);
-    } catch (const std::exception& e) {
-        log_e("[Vault] decrypt error: %s heap=%u max=%u",
-              e.what(), (unsigned int)ESP.getFreeHeap(), (unsigned int)ESP.getMaxAllocHeap());
+    bool isLegacyV1 = false;
+    if (CryptoService::isVaultV2(vaultBinary)) {
+        log_e("[Vault] load start (PMV2): bin=%uB heap=%u max=%u",
+              (unsigned int)vaultBinary.size(), (unsigned int)ESP.getFreeHeap(), (unsigned int)ESP.getMaxAllocHeap());
+        bool ok = cryptoService.decryptVaultV2(vaultBinary, password, decryptedData);
         vaultBinary.clear();
         vaultBinary.shrink_to_fit();
-        return false;
+        if (!ok || decryptedData.empty()) {
+            display.subMessage("Decrypt failed", 2000);
+            return false;
+        }
+    } else {
+        isLegacyV1 = true;
+        if (vaultBinary.size() <= saltSize + checksumSize) {
+            display.subMessage("File too short", 2000);
+            return false;
+        }
+
+        std::vector<uint8_t> salt(vaultBinary.begin(), vaultBinary.begin() + saltSize);
+        std::vector<uint8_t> savedChecksum(vaultBinary.begin() + saltSize, vaultBinary.begin() + saltSize + checksumSize);
+        // Erase header in-place without shrink_to_fit (avoids reallocating a second ~38KB contiguous buffer)
+        vaultBinary.erase(vaultBinary.begin(), vaultBinary.begin() + saltSize + checksumSize);
+
+        log_e("[Vault] load start (v1 legacy): bin=%uB heap=%u max=%u",
+              (unsigned int)vaultBinary.size(), (unsigned int)ESP.getFreeHeap(), (unsigned int)ESP.getMaxAllocHeap());
+
+        try {
+            decryptedData = cryptoService.decryptWithPassphrase(vaultBinary, password, salt);
+        } catch (const std::exception& e) {
+            log_e("[Vault] decrypt error: %s heap=%u max=%u",
+                  e.what(), (unsigned int)ESP.getFreeHeap(), (unsigned int)ESP.getMaxAllocHeap());
+            vaultBinary.clear();
+            vaultBinary.shrink_to_fit();
+            return false;
+        }
+
+        // Clear encrypted raw data vector from RAM immediately after decryption
+        vaultBinary.clear();
+        vaultBinary.shrink_to_fit();
+        log_e("[Vault] decrypt ok: dec=%uB heap=%u max=%u",
+              (unsigned int)decryptedData.size(), (unsigned int)ESP.getFreeHeap(), (unsigned int)ESP.getMaxAllocHeap());
+        if (decryptedData.empty()) {
+            display.subMessage("Decrypt empty", 2000);
+            return false;
+        }
+
+        // Bad password or salt
+        auto dataChecksum = cryptoService.generateChecksum(decryptedData, globalState.getChecksumSize());
+        if (savedChecksum != dataChecksum) {
+            CryptoService::secureZero(&decryptedData[0], decryptedData.size());
+            display.subMessage("Checksum mismatch", 2000);
+            return false;
+        }
     }
 
-    // Clear encrypted raw data vector from RAM immediately after decryption
-    vaultBinary.clear();
-    vaultBinary.shrink_to_fit();
-    log_e("[Vault] decrypt ok: dec=%uB heap=%u max=%u",
-          (unsigned int)decryptedData.size(), (unsigned int)ESP.getFreeHeap(), (unsigned int)ESP.getMaxAllocHeap());
-    if (decryptedData.empty()) {
-        display.subMessage("Decrypt empty", 2000);
-        return false;
-    }
-
-    // Bad password or salt
-    auto dataChecksum = cryptoService.generateChecksum(decryptedData, globalState.getChecksumSize());
-    if (savedChecksum != dataChecksum) {
-        display.subMessage("Checksum mismatch", 2000);
-        return false;
-    }
-
-    // Index entries directly into SPIFFS EntryStore (only serviceName/offset/length kept in RAM)
+    // Index entries directly into encrypted SPIFFS EntryStore (only serviceName/offset/length kept in RAM)
     if (!EntryStore::getInstance().loadFromPlainJson(decryptedData)) {
+        CryptoService::secureZero(&decryptedData[0], decryptedData.size());
         display.subMessage("SPIFFS index failed", 2000);
         return false;
     }
 
-    // Free decrypted string memory immediately
+    // Zeroize and free decrypted string memory immediately
+    CryptoService::secureZero(&decryptedData[0], decryptedData.size());
     decryptedData.clear();
     decryptedData.shrink_to_fit();
 
@@ -403,6 +406,15 @@ bool VaultController::loadVaultFromBinary(std::vector<uint8_t>& vaultBinary, std
     log_e("[Vault] load done: count=%u heap=%u max=%u",
           (unsigned int)EntryStore::getInstance().count(),
           (unsigned int)ESP.getFreeHeap(), (unsigned int)ESP.getMaxAllocHeap());
+
+    if (isLegacyV1) {
+        if (confirmationSelector.select(I18n::tr("Legacy Vault (v1)"), I18n::tr("Upgrade to AES-256-GCM?"))) {
+            display.subMessage(I18n::tr("Upgrading to v2..."), 0);
+            if (handleVaultSave()) {
+                display.subMessage(I18n::tr("Upgraded to AES-256-GCM!"), 1800);
+            }
+        }
+    }
 
     return true;
 }
@@ -430,13 +442,15 @@ bool VaultController::loadNvsVault() {
     display.subMessage(I18n::tr("Loading..."), 0);
 
     auto vaultName = nvsService.getString(globalState.getNvsVaultName(), "NVS Vault");
+    globalState.setLoadedVaultPath("NVS");
+    globalState.setLoadedVaultIsNvs(true);
     if (!loadVaultFromBinary(vaultBinary, vaultName, password)) {
+        globalState.setLoadedVaultPath("");
+        globalState.setLoadedVaultIsNvs(false);
         display.subMessage(I18n::tr("Invalid Password"), 2000);
         return false;
     }
 
-    globalState.setLoadedVaultPath("NVS");
-    globalState.setLoadedVaultIsNvs(true);
     return true;
 }
 
@@ -667,36 +681,30 @@ bool VaultController::handleCsvImport() {
     std::vector<Category> emptyCategories;
     categoryService.setCategories(emptyCategories);
 
-    auto salt = cryptoService.generateSalt(globalState.getSaltSize());
     auto jsonData = jsonTransformer.mergeEntriesAndCategoriesToJson(importedEntries, emptyCategories);
 
-    auto checksum = cryptoService.generateChecksum(jsonData, globalState.getChecksumSize());
-    auto jsonEncrypted = cryptoService.encryptWithPassphrase(jsonData, pass1, salt);
+    std::vector<uint8_t> finalData;
+    bool ok = cryptoService.encryptVaultV2(jsonData, pass1, finalData);
 
-    // Release unencrypted json string memory
+    // Zeroize and release unencrypted json string memory
+    CryptoService::secureZero(&jsonData[0], jsonData.size());
     jsonData.clear();
     jsonData.shrink_to_fit();
 
-    // Construct final binary payload directly to avoid VaultFile copies
-    std::vector<uint8_t> finalData;
-    finalData.reserve(salt.size() + checksum.size() + jsonEncrypted.size());
-    finalData.insert(finalData.end(), salt.begin(), salt.end());
-    finalData.insert(finalData.end(), checksum.begin(), checksum.end());
-    finalData.insert(finalData.end(), jsonEncrypted.begin(), jsonEncrypted.end());
-
-    // Release jsonEncrypted vector RAM
-    jsonEncrypted.clear();
-    jsonEncrypted.shrink_to_fit();
+    if (!ok) {
+        display.subMessage("Encrypt failed", 2000);
+        return false;
+    }
 
     if (!sdService.getSdState()) {
         sdService.begin();
     }
     auto defaultVaultFolder = globalState.getDefaultVaultPath();
     sdService.ensureDirectory(defaultVaultFolder);
-    auto ok = sdService.writeBinaryFile(vaultPath, finalData);
+    bool writeOk = sdService.writeBinaryFile(vaultPath, finalData);
     sdService.close();
 
-    if (!ok) {
+    if (!writeOk) {
         display.subMessage(I18n::tr("Failed to save vault"), 2000);
         return false;
     }
@@ -710,6 +718,7 @@ bool VaultController::handleCsvImport() {
 
     display.topBar(vaultName, false, false);
     display.subMessage(I18n::tr("CSV Imported!"), 1200);
+    display.subMessage(I18n::tr("Delete plaintext CSV on SD!"), 2500);
 
     Serial.printf("[Import CSV] Finished successfully. Saved %d entries to entryService.\n", (int)importedEntries.size());
 

@@ -16,6 +16,12 @@ std::vector<uint8_t> CryptoService::generateHardwareRandom(size_t size) {
     return randomData;
 }
 
+void CryptoService::secureZero(void* ptr, size_t len) {
+    if (ptr && len > 0) {
+        mbedtls_platform_zeroize(ptr, len);
+    }
+}
+
 std::string CryptoService::generateRandomString(size_t length) {
     const std::string PRINTABLE_CHARACTERS =
         "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
@@ -23,33 +29,121 @@ std::string CryptoService::generateRandomString(size_t length) {
         "0123456789"
         "!@#$&*-_=+";
 
-    auto randomData = generateHardwareRandom(length);
-    std::string randomString;
+    const size_t charsetSize = PRINTABLE_CHARACTERS.size();
+    const uint8_t limit = static_cast<uint8_t>((256 / charsetSize) * charsetSize);
 
-    for (size_t i = 0; i < length; i++) {
-        randomString += PRINTABLE_CHARACTERS[randomData[i] % PRINTABLE_CHARACTERS.size()];
+    std::string randomString;
+    randomString.reserve(length);
+
+    while (randomString.size() < length) {
+        uint8_t buf[32];
+        esp_fill_random(buf, sizeof(buf));
+        for (size_t i = 0; i < sizeof(buf) && randomString.size() < length; ++i) {
+            if (buf[i] < limit) {
+                randomString += PRINTABLE_CHARACTERS[buf[i] % charsetSize];
+            }
+        }
+        secureZero(buf, sizeof(buf));
     }
 
     return randomString;
 }
 
-std::vector<uint8_t> CryptoService::deriveKeyFromPassphrase(const std::string& passphrase, const std::string& salt, size_t keySize) {
+std::vector<uint8_t> CryptoService::deriveKeyFromPassphrase(const std::string& passphrase, const std::string& salt, size_t keySize, uint32_t iterations) {
     std::vector<uint8_t> key(keySize);
 
     int ret = mbedtls_pkcs5_pbkdf2_hmac_ext(
         MBEDTLS_MD_SHA256,
         reinterpret_cast<const unsigned char*>(passphrase.data()), passphrase.size(),
         reinterpret_cast<const unsigned char*>(salt.data()), salt.size(),
-        10000, // Number of iterations
+        iterations,
         keySize,
         key.data()
     );
 
     if (ret != 0) {
+        secureZero(key.data(), key.size());
         throw std::runtime_error("Failed to derive key using PBKDF2.");
     }
 
     return key;
+}
+
+bool CryptoService::encryptAES256GCM(const std::vector<uint8_t>& plaintext,
+                                     const std::vector<uint8_t>& key,
+                                     const std::vector<uint8_t>& nonce,
+                                     const std::vector<uint8_t>& aad,
+                                     std::vector<uint8_t>& ciphertext,
+                                     std::vector<uint8_t>& tag) {
+    if (key.size() != V2_KEY_SIZE || nonce.size() != V2_NONCE_SIZE) {
+        return false;
+    }
+
+    ciphertext.resize(plaintext.size());
+    tag.resize(V2_TAG_SIZE);
+
+    mbedtls_gcm_context gcm;
+    mbedtls_gcm_init(&gcm);
+
+    int ret = mbedtls_gcm_setkey(&gcm, MBEDTLS_CIPHER_ID_AES, key.data(), 256);
+    if (ret == 0) {
+        ret = mbedtls_gcm_crypt_and_tag(
+            &gcm,
+            MBEDTLS_GCM_ENCRYPT,
+            plaintext.size(),
+            nonce.data(), nonce.size(),
+            aad.empty() ? nullptr : aad.data(), aad.size(),
+            plaintext.empty() ? nullptr : plaintext.data(),
+            ciphertext.empty() ? nullptr : ciphertext.data(),
+            tag.size(), tag.data()
+        );
+    }
+
+    mbedtls_gcm_free(&gcm);
+    if (ret != 0) {
+        secureZero(ciphertext.data(), ciphertext.size());
+        ciphertext.clear();
+        tag.clear();
+        return false;
+    }
+    return true;
+}
+
+bool CryptoService::decryptAES256GCM(const std::vector<uint8_t>& ciphertext,
+                                     const std::vector<uint8_t>& key,
+                                     const std::vector<uint8_t>& nonce,
+                                     const std::vector<uint8_t>& aad,
+                                     const std::vector<uint8_t>& tag,
+                                     std::vector<uint8_t>& plaintext) {
+    if (key.size() != V2_KEY_SIZE || nonce.size() != V2_NONCE_SIZE || tag.size() != V2_TAG_SIZE) {
+        return false;
+    }
+
+    plaintext.resize(ciphertext.size());
+
+    mbedtls_gcm_context gcm;
+    mbedtls_gcm_init(&gcm);
+
+    int ret = mbedtls_gcm_setkey(&gcm, MBEDTLS_CIPHER_ID_AES, key.data(), 256);
+    if (ret == 0) {
+        ret = mbedtls_gcm_auth_decrypt(
+            &gcm,
+            ciphertext.size(),
+            nonce.data(), nonce.size(),
+            aad.empty() ? nullptr : aad.data(), aad.size(),
+            tag.data(), tag.size(),
+            ciphertext.empty() ? nullptr : ciphertext.data(),
+            plaintext.empty() ? nullptr : plaintext.data()
+        );
+    }
+
+    mbedtls_gcm_free(&gcm);
+    if (ret != 0) {
+        secureZero(plaintext.data(), plaintext.size());
+        plaintext.clear();
+        return false;
+    }
+    return true;
 }
 
 std::vector<uint8_t> CryptoService::encryptAES(const std::vector<uint8_t>& data, const std::vector<uint8_t>& key) {
@@ -176,4 +270,129 @@ std::vector<uint8_t> CryptoService::generateChecksum(const std::string& data, si
     mbedtls_sha256(reinterpret_cast<const uint8_t*>(data.data()), data.size(), hash, 0); // 0 pour SHA-256
 
     return std::vector<uint8_t>(hash, hash + size);
+}
+
+namespace {
+constexpr uint8_t PMV2_MAGIC[4] = {'P', 'M', 'V', '2'};
+constexpr uint8_t PMV2_VERSION = 0x02;
+constexpr size_t PMV2_SALT_SIZE = 16;
+constexpr size_t PMV2_AAD_SIZE = 4 + 1 + 4 + PMV2_SALT_SIZE; // 25 bytes
+constexpr size_t PMV2_HEADER_SIZE = PMV2_AAD_SIZE + CryptoService::V2_NONCE_SIZE + CryptoService::V2_TAG_SIZE; // 53 bytes
+}
+
+bool CryptoService::isVaultV2(const std::vector<uint8_t>& payload) {
+    if (payload.size() < PMV2_HEADER_SIZE) {
+        return false;
+    }
+    return std::memcmp(payload.data(), PMV2_MAGIC, sizeof(PMV2_MAGIC)) == 0 &&
+           payload[4] == PMV2_VERSION;
+}
+
+bool CryptoService::encryptVaultV2(const std::string& plaintext,
+                                   const std::string& passphrase,
+                                   std::vector<uint8_t>& outPayload,
+                                   uint32_t iterations) {
+    outPayload.clear();
+    if (iterations == 0) {
+        iterations = DEFAULT_PBKDF2_ITERATIONS;
+    }
+
+    auto salt = generateSalt(PMV2_SALT_SIZE);
+    auto nonce = generateHardwareRandom(V2_NONCE_SIZE);
+    std::string saltStr(salt.begin(), salt.end());
+
+    std::vector<uint8_t> key;
+    try {
+        key = deriveKeyFromPassphrase(passphrase, saltStr, V2_KEY_SIZE, iterations);
+    } catch (...) {
+        return false;
+    }
+
+    outPayload.resize(PMV2_HEADER_SIZE + plaintext.size());
+    uint8_t* p = outPayload.data();
+    std::memcpy(p, PMV2_MAGIC, sizeof(PMV2_MAGIC));
+    p[4] = PMV2_VERSION;
+    for (int i = 0; i < 4; ++i) {
+        p[5 + i] = static_cast<uint8_t>((iterations >> (i * 8)) & 0xFF);
+    }
+    std::memcpy(p + 9, salt.data(), PMV2_SALT_SIZE);
+    std::memcpy(p + PMV2_AAD_SIZE, nonce.data(), V2_NONCE_SIZE);
+
+    mbedtls_gcm_context gcm;
+    mbedtls_gcm_init(&gcm);
+    int ret = mbedtls_gcm_setkey(&gcm, MBEDTLS_CIPHER_ID_AES, key.data(), 256);
+    if (ret == 0) {
+        ret = mbedtls_gcm_crypt_and_tag(
+            &gcm,
+            MBEDTLS_GCM_ENCRYPT,
+            plaintext.size(),
+            p + PMV2_AAD_SIZE, V2_NONCE_SIZE,
+            p, PMV2_AAD_SIZE,
+            plaintext.empty() ? nullptr : reinterpret_cast<const unsigned char*>(plaintext.data()),
+            plaintext.empty() ? nullptr : (p + PMV2_HEADER_SIZE),
+            V2_TAG_SIZE, p + PMV2_AAD_SIZE + V2_NONCE_SIZE
+        );
+    }
+    mbedtls_gcm_free(&gcm);
+    secureZero(key.data(), key.size());
+    if (ret != 0) {
+        secureZero(outPayload.data(), outPayload.size());
+        outPayload.clear();
+        return false;
+    }
+    return true;
+}
+
+bool CryptoService::decryptVaultV2(const std::vector<uint8_t>& payload,
+                                   const std::string& passphrase,
+                                   std::string& outPlaintext) {
+    outPlaintext.clear();
+    if (!isVaultV2(payload)) {
+        return false;
+    }
+
+    uint32_t iterations = 0;
+    for (int i = 0; i < 4; ++i) {
+        iterations |= (static_cast<uint32_t>(payload[5 + i]) << (i * 8));
+    }
+    if (iterations == 0 || iterations > 5000000) {
+        return false;
+    }
+
+    const uint8_t* p = payload.data();
+    std::string saltStr(reinterpret_cast<const char*>(p + 9), PMV2_SALT_SIZE);
+    std::vector<uint8_t> key;
+    try {
+        key = deriveKeyFromPassphrase(passphrase, saltStr, V2_KEY_SIZE, iterations);
+    } catch (...) {
+        return false;
+    }
+
+    size_t cipherLen = payload.size() - PMV2_HEADER_SIZE;
+    outPlaintext.resize(cipherLen);
+
+    mbedtls_gcm_context gcm;
+    mbedtls_gcm_init(&gcm);
+    int ret = mbedtls_gcm_setkey(&gcm, MBEDTLS_CIPHER_ID_AES, key.data(), 256);
+    if (ret == 0) {
+        ret = mbedtls_gcm_auth_decrypt(
+            &gcm,
+            cipherLen,
+            p + PMV2_AAD_SIZE, V2_NONCE_SIZE,
+            p, PMV2_AAD_SIZE,
+            p + PMV2_AAD_SIZE + V2_NONCE_SIZE, V2_TAG_SIZE,
+            cipherLen == 0 ? nullptr : (p + PMV2_HEADER_SIZE),
+            cipherLen == 0 ? nullptr : reinterpret_cast<unsigned char*>(&outPlaintext[0])
+        );
+    }
+    mbedtls_gcm_free(&gcm);
+    secureZero(key.data(), key.size());
+    if (ret != 0) {
+        if (!outPlaintext.empty()) {
+            secureZero(&outPlaintext[0], outPlaintext.size());
+        }
+        outPlaintext.clear();
+        return false;
+    }
+    return true;
 }

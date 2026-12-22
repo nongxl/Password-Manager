@@ -1,28 +1,104 @@
 #include "EntryStore.h"
+#include <Services/CryptoService.h>
 #include <SPIFFS.h>
 #include <cstring>
 
 namespace {
-void writeLenPrefixedStr(File& f, const std::string& s) {
+void appendLenPrefixedStr(std::vector<uint8_t>& buf, const std::string& s) {
     uint16_t len = static_cast<uint16_t>(s.size() > 65535 ? 65535 : s.size());
-    f.write(reinterpret_cast<const uint8_t*>(&len), sizeof(len));
+    const uint8_t* lp = reinterpret_cast<const uint8_t*>(&len);
+    buf.insert(buf.end(), lp, lp + sizeof(len));
     if (len > 0) {
-        f.write(reinterpret_cast<const uint8_t*>(s.data()), len);
+        const uint8_t* sp = reinterpret_cast<const uint8_t*>(s.data());
+        buf.insert(buf.end(), sp, sp + len);
     }
 }
 
-bool readLenPrefixedStr(File& f, std::string& out) {
+void appendU32(std::vector<uint8_t>& buf, uint32_t v) {
+    const uint8_t* p = reinterpret_cast<const uint8_t*>(&v);
+    buf.insert(buf.end(), p, p + sizeof(v));
+}
+
+bool readLenPrefixedStrFromBuf(const std::vector<uint8_t>& buf, size_t& off, std::string& out) {
     uint16_t len = 0;
-    if (f.read(reinterpret_cast<uint8_t*>(&len), sizeof(len)) != sizeof(len)) {
-        return false;
+    if (off + sizeof(len) > buf.size()) return false;
+    std::memcpy(&len, buf.data() + off, sizeof(len));
+    off += sizeof(len);
+    if (off + len > buf.size()) return false;
+    out.assign(reinterpret_cast<const char*>(buf.data() + off), len);
+    off += len;
+    return true;
+}
+
+bool readU32FromBuf(const std::vector<uint8_t>& buf, size_t& off, uint32_t& out) {
+    if (off + sizeof(out) > buf.size()) return false;
+    std::memcpy(&out, buf.data() + off, sizeof(out));
+    off += sizeof(out);
+    return true;
+}
+
+void serializeEntryToBuf(const Entry& e, std::vector<uint8_t>& out) {
+    out.clear();
+    appendLenPrefixedStr(out, e.getId());
+    appendLenPrefixedStr(out, e.getServiceName());
+    appendLenPrefixedStr(out, e.getUsername());
+    appendLenPrefixedStr(out, e.getEmail());
+    appendLenPrefixedStr(out, e.getPassword());
+    appendLenPrefixedStr(out, e.getWebsite());
+    appendU32(out, static_cast<uint32_t>(static_cast<int32_t>(e.getCategoryIndex())));
+    appendLenPrefixedStr(out, e.getNotes());
+    appendLenPrefixedStr(out, e.getNotes2());
+    appendLenPrefixedStr(out, e.getNotes3());
+    appendLenPrefixedStr(out, e.getLink());
+    appendU32(out, e.getCreatedAt());
+    appendU32(out, e.getUpdatedAt());
+    appendU32(out, e.getExpiresAt());
+}
+
+bool deserializeEntryFromBuf(const std::vector<uint8_t>& buf, Entry& out) {
+    size_t off = 0;
+    std::string tmp;
+    uint32_t u32 = 0;
+    if (!readLenPrefixedStrFromBuf(buf, off, tmp)) return false; out.setId(tmp);
+    if (!readLenPrefixedStrFromBuf(buf, off, tmp)) return false; out.setServiceName(tmp);
+    if (!readLenPrefixedStrFromBuf(buf, off, tmp)) return false; out.setUsername(tmp);
+    if (!readLenPrefixedStrFromBuf(buf, off, tmp)) return false; out.setEmail(tmp);
+    if (!readLenPrefixedStrFromBuf(buf, off, tmp)) return false; out.setPassword(tmp);
+    if (!readLenPrefixedStrFromBuf(buf, off, tmp)) return false; out.setWebsite(tmp);
+    if (!readU32FromBuf(buf, off, u32)) return false; out.setCategoryIndex(static_cast<int32_t>(u32));
+    if (!readLenPrefixedStrFromBuf(buf, off, tmp)) return false; out.setNotes(tmp);
+    if (!readLenPrefixedStrFromBuf(buf, off, tmp)) return false; out.setNotes2(tmp);
+    if (!readLenPrefixedStrFromBuf(buf, off, tmp)) return false; out.setNotes3(tmp);
+    if (!readLenPrefixedStrFromBuf(buf, off, tmp)) return false; out.setLink(tmp);
+    if (!readU32FromBuf(buf, off, u32)) return false; out.setCreatedAt(u32);
+    if (!readU32FromBuf(buf, off, u32)) return false; out.setUpdatedAt(u32);
+    if (!readU32FromBuf(buf, off, u32)) return false; out.setExpiresAt(u32);
+    return true;
+}
+
+bool writeEncryptedEntryRecord(File& f, const Entry& e, const std::vector<uint8_t>& key, uint32_t& outOffset, uint32_t& outLength) {
+    CryptoService crypto;
+    std::vector<uint8_t> plain;
+    serializeEntryToBuf(e, plain);
+
+    std::vector<uint8_t> nonce = crypto.generateHardwareRandom(CryptoService::V2_NONCE_SIZE);
+    std::vector<uint8_t> aad;
+    std::vector<uint8_t> cipher;
+    std::vector<uint8_t> tag;
+
+    bool ok = crypto.encryptAES256GCM(plain, key, nonce, aad, cipher, tag);
+    CryptoService::secureZero(plain.data(), plain.size());
+    if (!ok) return false;
+
+    outOffset = static_cast<uint32_t>(f.position());
+    uint32_t cipherLen = static_cast<uint32_t>(cipher.size());
+    f.write(nonce.data(), nonce.size());
+    f.write(tag.data(), tag.size());
+    f.write(reinterpret_cast<const uint8_t*>(&cipherLen), sizeof(cipherLen));
+    if (cipherLen > 0) {
+        f.write(cipher.data(), cipherLen);
     }
-    out.resize(len);
-    if (len > 0) {
-        if (f.read(reinterpret_cast<uint8_t*>(&out[0]), len) != len) {
-            out.clear();
-            return false;
-        }
-    }
+    outLength = static_cast<uint32_t>(f.position()) - outOffset;
     return true;
 }
 
@@ -98,24 +174,56 @@ void skipVal(const std::string& s, size_t& i) {
 }
 } // namespace
 
+void EntryStore::ensureSessionKey() {
+    if (!hasSessionKey_ || sessionKey_.size() != CryptoService::V2_KEY_SIZE) {
+        CryptoService crypto;
+        sessionKey_ = crypto.generateHardwareRandom(CryptoService::V2_KEY_SIZE);
+        hasSessionKey_ = true;
+    }
+}
+
+void EntryStore::clearSessionKey() {
+    if (!sessionKey_.empty()) {
+        CryptoService::secureZero(sessionKey_.data(), sessionKey_.size());
+        sessionKey_.clear();
+        sessionKey_.shrink_to_fit();
+    }
+    hasSessionKey_ = false;
+}
+
 bool EntryStore::begin() {
     if (mounted_) return true;
     mounted_ = SPIFFS.begin(true);
     log_e("[EntryStore] SPIFFS.begin() = %s", mounted_ ? "OK" : "FAIL");
+    if (mounted_) {
+        if (SPIFFS.exists(LEGACY_DATA_PATH)) {
+            SPIFFS.remove(LEGACY_DATA_PATH);
+        }
+        if (SPIFFS.exists(DATA_PATH)) {
+            SPIFFS.remove(DATA_PATH);
+        }
+    }
     return mounted_;
 }
 
 void EntryStore::clear() {
     index_.clear();
     index_.shrink_to_fit();
-    if (mounted_ && SPIFFS.exists(DATA_PATH)) {
-        SPIFFS.remove(DATA_PATH);
+    clearSessionKey();
+    if (mounted_) {
+        if (SPIFFS.exists(LEGACY_DATA_PATH)) {
+            SPIFFS.remove(LEGACY_DATA_PATH);
+        }
+        if (SPIFFS.exists(DATA_PATH)) {
+            SPIFFS.remove(DATA_PATH);
+        }
     }
 }
 
 bool EntryStore::loadFromPlainJson(const std::string& json) {
     if (!begin()) return false;
     clear();
+    ensureSessionKey();
 
     File f = SPIFFS.open(DATA_PATH, FILE_WRITE);
     if (!f) {
@@ -171,24 +279,12 @@ bool EntryStore::loadFromPlainJson(const std::string& json) {
             else skipVal(json, pos);
         }
 
-        uint32_t offset = static_cast<uint32_t>(f.position());
-        writeLenPrefixedStr(f, e.getId());
-        writeLenPrefixedStr(f, e.getServiceName());
-        writeLenPrefixedStr(f, e.getUsername());
-        writeLenPrefixedStr(f, e.getEmail());
-        writeLenPrefixedStr(f, e.getPassword());
-        writeLenPrefixedStr(f, e.getWebsite());
-        int32_t catIdx = static_cast<int32_t>(e.getCategoryIndex());
-        f.write(reinterpret_cast<const uint8_t*>(&catIdx), sizeof(catIdx));
-        writeLenPrefixedStr(f, e.getNotes());
-        writeLenPrefixedStr(f, e.getNotes2());
-        writeLenPrefixedStr(f, e.getNotes3());
-        writeLenPrefixedStr(f, e.getLink());
-        uint32_t cAt = e.getCreatedAt(), uAt = e.getUpdatedAt(), eAt = e.getExpiresAt();
-        f.write(reinterpret_cast<const uint8_t*>(&cAt), sizeof(cAt));
-        f.write(reinterpret_cast<const uint8_t*>(&uAt), sizeof(uAt));
-        f.write(reinterpret_cast<const uint8_t*>(&eAt), sizeof(eAt));
-        uint32_t length = static_cast<uint32_t>(f.position()) - offset;
+        uint32_t offset = 0, length = 0;
+        if (!writeEncryptedEntryRecord(f, e, sessionKey_, offset, length)) {
+            f.close();
+            clear();
+            return false;
+        }
 
         IndexItem item;
         item.serviceName = e.getServiceName();
@@ -198,7 +294,7 @@ bool EntryStore::loadFromPlainJson(const std::string& json) {
     }
 
     f.close();
-    log_e("[EntryStore] indexed %u entries on SPIFFS, heap=%u max=%u",
+    log_e("[EntryStore] indexed %u encrypted entries on SPIFFS, heap=%u max=%u",
           (unsigned int)index_.size(),
           (unsigned int)ESP.getFreeHeap(),
           (unsigned int)ESP.getMaxAllocHeap());
@@ -206,7 +302,7 @@ bool EntryStore::loadFromPlainJson(const std::string& json) {
 }
 
 bool EntryStore::readEntry(size_t idx, Entry& out) const {
-    if (!mounted_ || idx >= index_.size()) return false;
+    if (!mounted_ || !hasSessionKey_ || idx >= index_.size()) return false;
     File f = SPIFFS.open(DATA_PATH, FILE_READ);
     if (!f) return false;
     if (!f.seek(index_[idx].offset, SeekSet)) {
@@ -214,40 +310,34 @@ bool EntryStore::readEntry(size_t idx, Entry& out) const {
         return false;
     }
 
-    std::string tmp;
-    if (!readLenPrefixedStr(f, tmp)) { f.close(); return false; }
-    out.setId(tmp);
-    if (!readLenPrefixedStr(f, tmp)) { f.close(); return false; }
-    out.setServiceName(tmp);
-    if (!readLenPrefixedStr(f, tmp)) { f.close(); return false; }
-    out.setUsername(tmp);
-    if (!readLenPrefixedStr(f, tmp)) { f.close(); return false; }
-    out.setEmail(tmp);
-    if (!readLenPrefixedStr(f, tmp)) { f.close(); return false; }
-    out.setPassword(tmp);
-    if (!readLenPrefixedStr(f, tmp)) { f.close(); return false; }
-    out.setWebsite(tmp);
-    int32_t catIdx = 0;
-    f.read(reinterpret_cast<uint8_t*>(&catIdx), sizeof(catIdx));
-    out.setCategoryIndex(catIdx);
-    if (!readLenPrefixedStr(f, tmp)) { f.close(); return false; }
-    out.setNotes(tmp);
-    if (!readLenPrefixedStr(f, tmp)) { f.close(); return false; }
-    out.setNotes2(tmp);
-    if (!readLenPrefixedStr(f, tmp)) { f.close(); return false; }
-    out.setNotes3(tmp);
-    if (!readLenPrefixedStr(f, tmp)) { f.close(); return false; }
-    out.setLink(tmp);
-    uint32_t cAt = 0, uAt = 0, eAt = 0;
-    f.read(reinterpret_cast<uint8_t*>(&cAt), sizeof(cAt));
-    f.read(reinterpret_cast<uint8_t*>(&uAt), sizeof(uAt));
-    f.read(reinterpret_cast<uint8_t*>(&eAt), sizeof(eAt));
-    out.setCreatedAt(cAt);
-    out.setUpdatedAt(uAt);
-    out.setExpiresAt(eAt);
+    std::vector<uint8_t> nonce(CryptoService::V2_NONCE_SIZE);
+    std::vector<uint8_t> tag(CryptoService::V2_TAG_SIZE);
+    uint32_t cipherLen = 0;
 
+    if (f.read(nonce.data(), nonce.size()) != nonce.size() ||
+        f.read(tag.data(), tag.size()) != tag.size() ||
+        f.read(reinterpret_cast<uint8_t*>(&cipherLen), sizeof(cipherLen)) != sizeof(cipherLen)) {
+        f.close();
+        return false;
+    }
+
+    std::vector<uint8_t> cipher(cipherLen);
+    if (cipherLen > 0 && f.read(cipher.data(), cipherLen) != cipherLen) {
+        f.close();
+        return false;
+    }
     f.close();
-    return true;
+
+    CryptoService crypto;
+    std::vector<uint8_t> aad;
+    std::vector<uint8_t> plain;
+    if (!crypto.decryptAES256GCM(cipher, sessionKey_, nonce, aad, tag, plain)) {
+        return false;
+    }
+
+    bool ok = deserializeEntryFromBuf(plain, out);
+    CryptoService::secureZero(plain.data(), plain.size());
+    return ok;
 }
 
 namespace {
@@ -261,27 +351,6 @@ bool lessIgnoreCase(const std::string& a, const std::string& b) {
         if (ca != cb) return ca < cb;
     }
     return a.size() < b.size();
-}
-
-void writeEntryRecord(File& f, const Entry& e, uint32_t& outOffset, uint32_t& outLength) {
-    outOffset = static_cast<uint32_t>(f.position());
-    writeLenPrefixedStr(f, e.getId());
-    writeLenPrefixedStr(f, e.getServiceName());
-    writeLenPrefixedStr(f, e.getUsername());
-    writeLenPrefixedStr(f, e.getEmail());
-    writeLenPrefixedStr(f, e.getPassword());
-    writeLenPrefixedStr(f, e.getWebsite());
-    int32_t catIdx = static_cast<int32_t>(e.getCategoryIndex());
-    f.write(reinterpret_cast<const uint8_t*>(&catIdx), sizeof(catIdx));
-    writeLenPrefixedStr(f, e.getNotes());
-    writeLenPrefixedStr(f, e.getNotes2());
-    writeLenPrefixedStr(f, e.getNotes3());
-    writeLenPrefixedStr(f, e.getLink());
-    uint32_t cAt = e.getCreatedAt(), uAt = e.getUpdatedAt(), eAt = e.getExpiresAt();
-    f.write(reinterpret_cast<const uint8_t*>(&cAt), sizeof(cAt));
-    f.write(reinterpret_cast<const uint8_t*>(&uAt), sizeof(uAt));
-    f.write(reinterpret_cast<const uint8_t*>(&eAt), sizeof(eAt));
-    outLength = static_cast<uint32_t>(f.position()) - outOffset;
 }
 
 void appendJsonEscaped(std::string& out, const std::string& s) {
@@ -327,6 +396,7 @@ size_t escapedJsonLen(const std::string& s) {
 
 bool EntryStore::addEntry(const Entry& entry) {
     if (!begin()) return false;
+    ensureSessionKey();
     File f = SPIFFS.open(DATA_PATH, FILE_APPEND);
     if (!f) {
         f = SPIFFS.open(DATA_PATH, FILE_WRITE);
@@ -336,7 +406,10 @@ bool EntryStore::addEntry(const Entry& entry) {
         }
     }
     uint32_t offset = 0, length = 0;
-    writeEntryRecord(f, entry, offset, length);
+    if (!writeEncryptedEntryRecord(f, entry, sessionKey_, offset, length)) {
+        f.close();
+        return false;
+    }
     f.close();
 
     IndexItem item;
@@ -353,14 +426,17 @@ bool EntryStore::addEntry(const Entry& entry) {
 }
 
 bool EntryStore::updateEntry(size_t idx, const Entry& entry) {
-    if (!mounted_ || idx >= index_.size()) return false;
+    if (!mounted_ || !hasSessionKey_ || idx >= index_.size()) return false;
     File f = SPIFFS.open(DATA_PATH, FILE_APPEND);
     if (!f) {
         log_e("[EntryStore] updateEntry open FAIL");
         return false;
     }
     uint32_t offset = 0, length = 0;
-    writeEntryRecord(f, entry, offset, length);
+    if (!writeEncryptedEntryRecord(f, entry, sessionKey_, offset, length)) {
+        f.close();
+        return false;
+    }
     f.close();
 
     std::string oldName = index_[idx].serviceName;

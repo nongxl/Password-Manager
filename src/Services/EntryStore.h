@@ -8,9 +8,9 @@
 #include <Models/Category.h>
 
 /**
- * @brief Lightweight index-in-RAM + body-on-SPIFFS entry store.
- * Keeps only serviceName + file offset/length in RAM (~4KB for 145 entries)
- * instead of holding full Entry vectors (~90KB+) on heap.
+ * @brief Lightweight index-in-RAM + AES-256-GCM encrypted body-on-SPIFFS entry store.
+ * Keeps only serviceName + file offset/length in RAM and a random ephemeral session key.
+ * No plaintext entry data is ever written to SPIFFS flash.
  */
 class EntryStore {
 public:
@@ -46,9 +46,14 @@ private:
     EntryStore(const EntryStore&) = delete;
     EntryStore& operator=(const EntryStore&) = delete;
 
-    static constexpr const char* DATA_PATH = "/vault_plain.bin";
+    static constexpr const char* LEGACY_DATA_PATH = "/vault_plain.bin";
+    static constexpr const char* DATA_PATH = "/vault_enc.bin";
     bool mounted_ = false;
+    bool hasSessionKey_ = false;
+    std::vector<uint8_t> sessionKey_;
     std::vector<IndexItem> index_;
+    void ensureSessionKey();
+    void clearSessionKey();
 };
 
 #endif // ENTRY_STORE_H
