@@ -2183,7 +2183,7 @@ void CardputerView::drawRecorderScreen(const RecorderViewModel& vm) {
         }
     }
 
-    // Bottom split visualization panel (progress/VU bar + smooth waveform curve)
+    // Bottom split visualization panel
     if (splitMode) {
         const int px = 6;
         const int py = 78;
@@ -2191,65 +2191,143 @@ void CardputerView::drawRecorderScreen(const RecorderViewModel& vm) {
         const int ph = 54;
         ThemeStyle::drawPanel(Canvas, theme, px, py, pw, ph, true, false);
 
+        auto blend565 = [](uint16_t fg, uint16_t bg, uint8_t alpha) -> uint16_t {
+            uint8_t fr = (fg >> 11) & 0x1F;
+            uint8_t fg_g = (fg >> 5) & 0x3F;
+            uint8_t fb = fg & 0x1F;
+            uint8_t br = (bg >> 11) & 0x1F;
+            uint8_t bg_g = (bg >> 5) & 0x3F;
+            uint8_t bb = bg & 0x1F;
+            uint8_t rr = static_cast<uint8_t>((fr * alpha + br * (255 - alpha)) / 255);
+            uint8_t rg = static_cast<uint8_t>((fg_g * alpha + bg_g * (255 - alpha)) / 255);
+            uint8_t rb = static_cast<uint8_t>((fb * alpha + bb * (255 - alpha)) / 255);
+            return static_cast<uint16_t>((rr << 11) | (rg << 5) | rb);
+        };
+
         const bool isRec = (vm.state == RecorderViewModel::State::Recording ||
                             vm.state == RecorderViewModel::State::RecPaused);
         const bool isPaused = (vm.state == RecorderViewModel::State::RecPaused ||
                                vm.state == RecorderViewModel::State::PlayPaused);
 
-        // 1. Top bar: progress (playing) or VU level (recording) + vertical cursor line
         const int barX = px + 8;
         const int barW = pw - 16;
-        const int barY = py + 8;
-        float ratio = 0.0f;
+
         if (isRec) {
-            ratio = static_cast<float>(vm.vuLevel) / 100.0f;
-        } else if (vm.totalMs > 0) {
-            ratio = static_cast<float>(vm.currentMs) / static_cast<float>(vm.totalMs);
-        }
-        if (ratio < 0.0f) ratio = 0.0f;
-        if (ratio > 1.0f) ratio = 1.0f;
-        int fillW = static_cast<int>(ratio * static_cast<float>(barW));
+            // 1. Top visual: 24-band horizontal symmetric stereo-style FFT spectrum bars with peak caps
+            const int specMidY = py + 12; // y = 90
+            const int specMaxHalf = 8;    // spans py+4 .. py+20 (82..98)
+            uint16_t barMainCol = isPaused ? pal.textMuted : pal.danger;
+            uint16_t barSoftCol = isPaused ? pal.borderSubtle : blend565(pal.danger, pal.surface, 130);
+            uint16_t peakCol = isPaused ? pal.borderSubtle : pal.textOnCard;
 
-        uint16_t barColor = isRec ? (isPaused ? pal.textMuted : pal.danger) : pal.primary;
-        uint16_t waveColor = isRec ? (isPaused ? pal.textMuted : pal.danger) : (theme == ThemeEnum::CrtTerminal ? pal.primary : pal.success);
-        uint16_t waveShade = pal.borderSubtle;
+            // Subtle center axis
+            for (int gx = barX; gx < barX + barW; gx += 4) {
+                Canvas.drawPixel(gx, specMidY, pal.borderSubtle);
+            }
 
-        Canvas.drawFastHLine(barX, barY, barW, pal.borderSubtle);
-        if (fillW > 0) {
-            Canvas.fillRect(barX, barY - 1, fillW, 3, barColor);
-        }
-        int cursorX = barX + fillW;
-        if (cursorX > barX + barW) cursorX = barX + barW;
-        Canvas.drawFastVLine(cursorX, barY - 4, 9, pal.textOnCard);
+            const size_t bands = (vm.spectrumBands && vm.spectrumCount > 0) ? vm.spectrumCount : 24;
+            const int cellW = barW / static_cast<int>(bands);
+            const int drawW = (cellW >= 4) ? (cellW - 2) : ((cellW >= 2) ? (cellW - 1) : 1);
+            const int offsetX = barX + (barW - static_cast<int>(bands) * cellW) / 2;
 
-        // 2. Middle waveform curve (smooth continuous polyline + subtle fill/shadow)
-        const int waveTop = py + 15;
-        const int waveBot = py + 41;
-        const int midY = (waveTop + waveBot) / 2;
-        const int maxAmp = (waveBot - waveTop) / 2;
+            for (size_t b = 0; b < bands; ++b) {
+                int bx = offsetX + static_cast<int>(b) * cellW;
+                uint8_t val = (vm.spectrumBands && b < vm.spectrumCount) ? vm.spectrumBands[b] : 0;
+                uint8_t peakVal = (vm.spectrumPeaks && b < vm.spectrumCount) ? vm.spectrumPeaks[b] : val;
 
-        // Subtle baseline
-        for (int gx = barX; gx < barX + barW; gx += 4) {
-            Canvas.drawPixel(gx, midY, pal.borderSubtle);
-        }
+                int halfH = (static_cast<int>(val) * specMaxHalf) / 100;
+                if (halfH < 1) {
+                    Canvas.fillRect(bx, specMidY, drawW, 1, barSoftCol);
+                } else {
+                    // Outer soft glow + brighter core for depth
+                    Canvas.fillRect(bx, specMidY - halfH, drawW, halfH * 2 + 1, barSoftCol);
+                    int coreH = (halfH > 1) ? (halfH - 1) : halfH;
+                    Canvas.fillRect(bx, specMidY - coreH, drawW, coreH * 2 + 1, barMainCol);
+                }
 
-        if (vm.wavePoints && vm.wavePointCount >= 2) {
-            int prevX = barX;
-            int prevY = midY - (static_cast<int>(vm.wavePoints[0]) * maxAmp) / 100;
-            for (size_t i = 1; i < vm.wavePointCount; ++i) {
-                int curX = barX + static_cast<int>((i * static_cast<size_t>(barW)) / (vm.wavePointCount - 1));
-                int curY = midY - (static_cast<int>(vm.wavePoints[i]) * maxAmp) / 100;
-                if (curY < waveTop) curY = waveTop;
-                if (curY > waveBot) curY = waveBot;
+                // Peak hold caps (symmetric top & bottom)
+                int peakH = (static_cast<int>(peakVal) * specMaxHalf) / 100;
+                if (peakH > 1) {
+                    Canvas.drawFastHLine(bx, specMidY - peakH - 1, drawW, peakCol);
+                    Canvas.drawFastHLine(bx, specMidY + peakH + 1, drawW, peakCol);
+                }
+            }
 
-                // Soft lower glow/fill line to baseline
-                Canvas.drawLine(prevX, prevY + 1, curX, curY + 1, waveShade);
-                Canvas.drawLine(prevX, prevY, curX, curY, waveColor);
-                prevX = curX;
-                prevY = curY;
+            // 2. Middle visual: smooth continuous live waveform curve
+            const int waveTop = py + 24;
+            const int waveBot = py + 41;
+            const int midY = (waveTop + waveBot) / 2;
+            const int maxAmp = (waveBot - waveTop) / 2;
+            uint16_t waveColor = isPaused ? pal.textMuted : pal.primary;
+            uint16_t waveShade = blend565(waveColor, pal.surface, 85);
+
+            for (int gx = barX; gx < barX + barW; gx += 4) {
+                Canvas.drawPixel(gx, midY, pal.borderSubtle);
+            }
+
+            if (vm.wavePoints && vm.wavePointCount >= 2) {
+                int prevX = barX;
+                int prevY = midY - (static_cast<int>(vm.wavePoints[0]) * maxAmp) / 100;
+                for (size_t i = 1; i < vm.wavePointCount; ++i) {
+                    int curX = barX + static_cast<int>((i * static_cast<size_t>(barW)) / (vm.wavePointCount - 1));
+                    int curY = midY - (static_cast<int>(vm.wavePoints[i]) * maxAmp) / 100;
+                    if (curY < waveTop) curY = waveTop;
+                    if (curY > waveBot) curY = waveBot;
+
+                    Canvas.drawLine(prevX, prevY + 1, curX, curY + 1, waveShade);
+                    Canvas.drawLine(prevX, prevY, curX, curY, waveColor);
+                    prevX = curX;
+                    prevY = curY;
+                }
+            } else {
+                Canvas.drawFastHLine(barX, midY, barW, waveColor);
             }
         } else {
-            Canvas.drawFastHLine(barX, midY, barW, waveColor);
+            // Playback: Adobe Audition-style full-track mirrored overview waveform
+            const int waveTop = py + 5;
+            const int waveBot = py + 41;
+            const int midY = (waveTop + waveBot) / 2;
+            const int maxHalf = (waveBot - waveTop) / 2;
+
+            float ratio = 0.0f;
+            if (vm.totalMs > 0) {
+                ratio = static_cast<float>(vm.currentMs) / static_cast<float>(vm.totalMs);
+            }
+            if (ratio < 0.0f) ratio = 0.0f;
+            if (ratio > 1.0f) ratio = 1.0f;
+            int playheadX = barX + static_cast<int>(ratio * static_cast<float>(barW));
+
+            uint16_t brightCol = (theme == ThemeEnum::CrtTerminal) ? pal.primary : pal.success;
+            uint16_t brightCore = blend565(brightCol, pal.textOnCard, 80);
+            uint16_t fadedCol = blend565(brightCol, pal.surface, 72);
+            uint16_t fadedCore = blend565(brightCol, pal.surface, 105);
+
+            // Center line
+            Canvas.drawFastHLine(barX, midY, barW, pal.borderSubtle);
+
+            if (vm.overviewWave && vm.overviewCount >= 2) {
+                for (size_t i = 0; i < vm.overviewCount; ++i) {
+                    int wx = barX + static_cast<int>((i * static_cast<size_t>(barW)) / (vm.overviewCount - 1));
+                    int halfH = (static_cast<int>(vm.overviewWave[i]) * maxHalf) / 100;
+                    if (halfH < 1) halfH = 1;
+
+                    const bool played = (wx <= playheadX);
+                    uint16_t outerCol = played ? fadedCol : brightCol;
+                    uint16_t innerCol = played ? fadedCore : brightCore;
+
+                    Canvas.drawFastVLine(wx, midY - halfH, halfH * 2 + 1, outerCol);
+                    int innerH = halfH / 2;
+                    if (innerH >= 1) {
+                        Canvas.drawFastVLine(wx, midY - innerH, innerH * 2 + 1, innerCol);
+                    }
+                }
+            } else {
+                Canvas.drawFastHLine(barX, midY, barW, brightCol);
+            }
+
+            // Crisp playhead cursor + top triangle cap
+            Canvas.drawFastVLine(playheadX, waveTop - 1, (waveBot - waveTop) + 3, pal.textOnCard);
+            Canvas.fillTriangle(playheadX - 2, waveTop - 2, playheadX + 2, waveTop - 2, playheadX, waveTop + 1, pal.accent2);
         }
 
         // 3. Bottom time row (Font0 compact monospace)

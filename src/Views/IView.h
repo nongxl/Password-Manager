@@ -25,6 +25,11 @@ struct RecorderViewModel {
     uint8_t vuLevel = 0;
     const int8_t* wavePoints = nullptr;
     size_t wavePointCount = 0;
+    const uint8_t* spectrumBands = nullptr;
+    const uint8_t* spectrumPeaks = nullptr;
+    size_t spectrumCount = 0;
+    const uint8_t* overviewWave = nullptr;
+    size_t overviewCount = 0;
     bool blinkOn = true;
 };
 

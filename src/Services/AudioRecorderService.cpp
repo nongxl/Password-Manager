@@ -2,6 +2,7 @@
 #include <M5Cardputer.h>
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -401,6 +402,8 @@ bool AudioRecorderService::startRecording(std::vector<RecordingItem>& list, size
     recPaused_ = false;
     vuLevel_ = 0;
     std::memset(wavePoints_, 0, sizeof(wavePoints_));
+    std::memset(spectrumBands_, 0, sizeof(spectrumBands_));
+    std::memset(spectrumPeaks_, 0, sizeof(spectrumPeaks_));
     return true;
 }
 
@@ -491,6 +494,8 @@ bool AudioRecorderService::finishRecording(std::vector<RecordingItem>& list, siz
     recPaused_ = false;
     vuLevel_ = 0;
     std::memset(wavePoints_, 0, sizeof(wavePoints_));
+    std::memset(spectrumBands_, 0, sizeof(spectrumBands_));
+    std::memset(spectrumPeaks_, 0, sizeof(spectrumPeaks_));
 
     if (save) {
         if (recFile_) {
@@ -532,6 +537,8 @@ bool AudioRecorderService::startPlayback(const RecordingItem& item) {
         playFile_.close();
         return false;
     }
+
+    computeOverviewWaveform();
 
     playBuf_.reset(new (std::nothrow) int16_t[kPlaySlots * kChunkSamples]);
     if (!playBuf_) {
@@ -640,6 +647,9 @@ void AudioRecorderService::stopPlayback() {
     playDataSize_ = 0;
     vuLevel_ = 0;
     std::memset(wavePoints_, 0, sizeof(wavePoints_));
+    std::memset(spectrumBands_, 0, sizeof(spectrumBands_));
+    std::memset(spectrumPeaks_, 0, sizeof(spectrumPeaks_));
+    std::memset(overviewWave_, 0, sizeof(overviewWave_));
 }
 
 void AudioRecorderService::shutdown() {
@@ -722,11 +732,144 @@ void AudioRecorderService::extractVisuals(const int16_t* samples, size_t count) 
         int32_t smoothed = (static_cast<int32_t>(wavePoints_[p]) * 35 + norm * 65) / 100;
         wavePoints_[p] = static_cast<int8_t>(smoothed);
     }
+
+    // 3. Lightweight 64-point real FFT for 24-band symmetric spectrum bars (stack-only)
+    constexpr size_t N = 64;
+    constexpr float kTwoPi = 6.28318530718f;
+    float re[N];
+    float im[N];
+    for (size_t i = 0; i < N; ++i) {
+        size_t srcIdx = (i * count) / N;
+        if (srcIdx >= count) srcIdx = count - 1;
+        // Hann window
+        float w = 0.5f * (1.0f - std::cos(kTwoPi * static_cast<float>(i) / static_cast<float>(N - 1)));
+        re[i] = (static_cast<float>(samples[srcIdx]) / 32768.0f) * w;
+        im[i] = 0.0f;
+    }
+
+    // Bit-reversal permutation
+    for (size_t i = 1, j = 0; i < N; ++i) {
+        size_t bit = N >> 1;
+        for (; j & bit; bit >>= 1) j ^= bit;
+        j ^= bit;
+        if (i < j) {
+            std::swap(re[i], re[j]);
+            std::swap(im[i], im[j]);
+        }
+    }
+
+    // Iterative Cooley-Tukey radix-2 FFT
+    for (size_t len = 2; len <= N; len <<= 1) {
+        float ang = -kTwoPi / static_cast<float>(len);
+        float wlenRe = std::cos(ang);
+        float wlenIm = std::sin(ang);
+        for (size_t i = 0; i < N; i += len) {
+            float wRe = 1.0f;
+            float wIm = 0.0f;
+            size_t half = len >> 1;
+            for (size_t j = 0; j < half; ++j) {
+                float uRe = re[i + j];
+                float uIm = im[i + j];
+                float vRe = re[i + j + half] * wRe - im[i + j + half] * wIm;
+                float vIm = re[i + j + half] * wIm + im[i + j + half] * wRe;
+                re[i + j] = uRe + vRe;
+                im[i + j] = uIm + vIm;
+                re[i + j + half] = uRe - vRe;
+                im[i + j + half] = uIm - vIm;
+                float nextWRe = wRe * wlenRe - wIm * wlenIm;
+                wIm = wRe * wlenIm + wIm * wlenRe;
+                wRe = nextWRe;
+            }
+        }
+    }
+
+    // Map positive frequency bins (1..31) to 24 bands with mild high-freq boost
+    for (size_t b = 0; b < kSpectrumBandCount; ++b) {
+        size_t bin = 1 + (b * 30) / (kSpectrumBandCount - 1);
+        if (bin >= N / 2) bin = N / 2 - 1;
+        float mag = std::sqrt(re[bin] * re[bin] + im[bin] * im[bin]);
+        // Slight emphasis for upper vocal harmonics
+        float boost = 1.0f + (static_cast<float>(b) / static_cast<float>(kSpectrumBandCount)) * 0.9f;
+        float scaled = std::sqrt(mag * boost * 6.5f) * 100.0f;
+        if (scaled < 0.0f) scaled = 0.0f;
+        if (scaled > 100.0f) scaled = 100.0f;
+        uint8_t target = static_cast<uint8_t>(scaled);
+
+        // Fast attack, smooth decay
+        if (target >= spectrumBands_[b]) {
+            spectrumBands_[b] = static_cast<uint8_t>((spectrumBands_[b] * 30 + target * 70) / 100);
+        } else {
+            spectrumBands_[b] = static_cast<uint8_t>((spectrumBands_[b] * 72 + target * 28) / 100);
+        }
+
+        // Peak hold cap
+        if (spectrumBands_[b] >= spectrumPeaks_[b]) {
+            spectrumPeaks_[b] = spectrumBands_[b];
+        } else if (spectrumPeaks_[b] > 4) {
+            spectrumPeaks_[b] = static_cast<uint8_t>(spectrumPeaks_[b] - 4);
+        } else {
+            spectrumPeaks_[b] = 0;
+        }
+    }
+}
+
+void AudioRecorderService::computeOverviewWaveform() {
+    std::memset(overviewWave_, 0, sizeof(overviewWave_));
+    if (!playFile_ || playDataSize_ < 2) return;
+
+    uint16_t rawPeaks[kOverviewPointCount];
+    uint16_t globalMax = 1500; // floor to avoid boosting pure silence noise
+    constexpr size_t kWinSamples = 64;
+    int16_t win[kWinSamples];
+
+    for (size_t i = 0; i < kOverviewPointCount; ++i) {
+        uint32_t offset = static_cast<uint32_t>((static_cast<uint64_t>(i) * playDataSize_) / kOverviewPointCount);
+        offset &= ~static_cast<uint32_t>(1);
+        if (offset >= playDataSize_) {
+            rawPeaks[i] = 0;
+            continue;
+        }
+        uint32_t remain = playDataSize_ - offset;
+        size_t toRead = std::min<size_t>(kWinSamples * sizeof(int16_t), static_cast<size_t>(remain));
+        toRead &= ~static_cast<size_t>(1);
+        if (toRead < 2) {
+            rawPeaks[i] = 0;
+            continue;
+        }
+        playFile_.seek(playDataOffset_ + offset);
+        size_t got = playFile_.read(reinterpret_cast<uint8_t*>(win), toRead);
+        size_t samplesRead = got / sizeof(int16_t);
+        uint16_t peak = 0;
+        for (size_t s = 0; s < samplesRead; ++s) {
+            int32_t v = win[s];
+            uint16_t a = static_cast<uint16_t>(v < 0 ? -v : v);
+            if (a > peak) peak = a;
+        }
+        rawPeaks[i] = peak;
+        if (peak > globalMax) globalMax = peak;
+    }
+
+    for (size_t i = 0; i < kOverviewPointCount; ++i) {
+        uint32_t norm = (static_cast<uint32_t>(rawPeaks[i]) * 100U) / globalMax;
+        if (norm < 5) norm = 5;
+        if (norm > 100) norm = 100;
+        overviewWave_[i] = static_cast<uint8_t>(norm);
+    }
+
+    playFile_.seek(playDataOffset_);
 }
 
 void AudioRecorderService::decayVisuals() {
     vuLevel_ = static_cast<uint8_t>(vuLevel_ / 2);
     for (size_t p = 0; p < kWavePointCount; ++p) {
         wavePoints_[p] = static_cast<int8_t>(wavePoints_[p] / 2);
+    }
+    for (size_t b = 0; b < kSpectrumBandCount; ++b) {
+        spectrumBands_[b] = static_cast<uint8_t>((spectrumBands_[b] * 7) / 10);
+        if (spectrumPeaks_[b] > 4) {
+            spectrumPeaks_[b] = static_cast<uint8_t>(spectrumPeaks_[b] - 4);
+        } else {
+            spectrumPeaks_[b] = 0;
+        }
     }
 }

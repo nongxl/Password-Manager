@@ -18,6 +18,8 @@ public:
     static constexpr size_t kRecSlots = 2;
     static constexpr size_t kPlaySlots = 3;
     static constexpr size_t kWavePointCount = 48;
+    static constexpr size_t kSpectrumBandCount = 24;
+    static constexpr size_t kOverviewPointCount = 108;
 
     AudioRecorderService() = default;
     ~AudioRecorderService();
@@ -57,6 +59,9 @@ public:
 
     uint8_t getVuLevel() const { return vuLevel_; }
     const int8_t* getWavePoints() const { return wavePoints_; }
+    const uint8_t* getSpectrumBands() const { return spectrumBands_; }
+    const uint8_t* getSpectrumPeaks() const { return spectrumPeaks_; }
+    const uint8_t* getOverviewWave() const { return overviewWave_; }
     void decayVisuals();
 
 private:
@@ -65,6 +70,7 @@ private:
     void writeWavHeader(File& file, uint32_t sampleRate, uint32_t dataBytes);
     bool parseWavHeader(File& file, uint32_t& outSampleRate, uint32_t& outDataOffset, uint32_t& outDataSize);
     void extractVisuals(const int16_t* samples, size_t count);
+    void computeOverviewWaveform();
     void flushReadyRecSlots(RecordingItem* activeItem);
     void ensureSpeakerClosedForMic();
     void ensureMicClosedForSpeaker();
@@ -96,6 +102,9 @@ private:
     // Visualization state
     uint8_t vuLevel_ = 0;
     int8_t wavePoints_[kWavePointCount] = {0};
+    uint8_t spectrumBands_[kSpectrumBandCount] = {0};
+    uint8_t spectrumPeaks_[kSpectrumBandCount] = {0};
+    uint8_t overviewWave_[kOverviewPointCount] = {0};
 };
 
 #endif // AUDIO_RECORDER_SERVICE_H

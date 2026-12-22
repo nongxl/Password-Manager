@@ -281,6 +281,11 @@ void RecorderController::handleRecorder() {
             vm.vuLevel = audioService.getVuLevel();
             vm.wavePoints = audioService.getWavePoints();
             vm.wavePointCount = AudioRecorderService::kWavePointCount;
+            vm.spectrumBands = audioService.getSpectrumBands();
+            vm.spectrumPeaks = audioService.getSpectrumPeaks();
+            vm.spectrumCount = AudioRecorderService::kSpectrumBandCount;
+            vm.overviewWave = audioService.getOverviewWave();
+            vm.overviewCount = AudioRecorderService::kOverviewPointCount;
             vm.blinkOn = blinkOn;
 
             display.drawRecorderScreen(vm);
