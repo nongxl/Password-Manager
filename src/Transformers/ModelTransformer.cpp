@@ -21,8 +21,8 @@ std::vector<std::string> ModelTransformer::toStrings(const Entry& entry) {
     return {
         entry.getServiceName(),
         entry.getUsername(),
-        entry.getEmail(),
         entry.getPassword(),
+        entry.getEmail(),
         entry.getWebsite(),
         entry.getNotes()
     };

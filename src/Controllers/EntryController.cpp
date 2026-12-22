@@ -72,8 +72,8 @@ Entry EntryController::handleEntrySelection() {
 
 Field EntryController::handleFieldSelection(Entry& selectedEntry) {
     auto fieldValues = modelTransformer.toStrings(selectedEntry);
-    std::vector<std::string> fieldLabels = {I18n::tr("Title"), I18n::tr("User"), I18n::tr("Mail"), I18n::tr("Pass"), I18n::tr("Web"), I18n::tr("Note")};
-    std::vector<std::string> shortcuts = {"T", "U", "M", "P", "W", "N"};
+    std::vector<std::string> fieldLabels = {I18n::tr("Title"), I18n::tr("User"), I18n::tr("Pass"), I18n::tr("Mail"), I18n::tr("Web"), I18n::tr("Note")};
+    std::vector<std::string> shortcuts = {"T", "U", "P", "M", "W", "N"};
     auto selectedIndex = verticalSelector.select(selectedEntry.getServiceName(), fieldValues, true, false, fieldLabels, shortcuts, true);
 
     if (selectedIndex == -1) {
@@ -144,7 +144,7 @@ bool EntryController::handleEntryUpdate(Entry& entry, Field& field) {
         entry.setNotes(value);
     }
     EntryStore::getInstance().updateEntryById(entry.getId(), entry);
-    display.subMessage(I18n::tr("Field updated"), 500);
+    display.subMessage(I18n::tr("Field updated"), 250);
     if (field.getLabel() == "User") {
         globalState.setLastUsedUsername(field.getValue());
     }

@@ -1408,10 +1408,17 @@ void CardputerView::subMessage(std::string message, int delayMs) {
     if (delayMs > 0) {
         uint32_t start = millis();
         while (static_cast<int>(millis() - start) < delayMs) {
+            M5Cardputer.update();
+            if (M5Cardputer.Keyboard.isChange() && M5Cardputer.Keyboard.isPressed()) {
+                break;
+            }
+            if (M5Cardputer.BtnA.wasPressed()) {
+                break;
+            }
             if (isAnimating()) {
                 animateFrame();
             }
-            delay(4);
+            delay(16);
         }
     }
 }
@@ -1436,9 +1443,9 @@ void CardputerView::renderSubMessage() {
     if (subMsgCache_.kind == SubMsgKind::Loading) {
         uint16_t dotCol = (theme == ThemeEnum::RetroPixel) ? pal.accent2 : pal.primary;
         for (int i = -1; i <= 1; ++i) {
-            float phase = continuousTimer_ * 7.0f - static_cast<float>(i) * 0.8f;
-            int lift = roundPx(3.0f * fabsf(sinf(phase)));
-            Canvas.fillCircle(cx + i * 8, cy - lift, 2, dotCol);
+            float phase = (static_cast<float>(millis()) / 140.0f) - static_cast<float>(i) * 0.9f;
+            int lift = roundPx(4.0f * fabsf(sinf(phase)));
+            Canvas.fillCircle(cx + i * 9, cy - lift, 2, dotCol);
         }
     } else if (subMsgCache_.kind == SubMsgKind::Success) {
         int dy = roundPx((1.0f - subMsgResult_.get()) * 16.0f);
@@ -1537,7 +1544,7 @@ void CardputerView::renderStringPrompt() {
     Canvas.fillRoundRect(42 + sx, 62 + sy, 146, 25, (theme == ThemeEnum::CrtTerminal || theme == ThemeEnum::RetroPixel) ? 0 : DEFAULT_ROUND_RECT, pal.surfaceAlt);
     Canvas.drawRect(42 + sx, 62 + sy, 146, 25, pal.borderSubtle);
     Canvas.setTextColor(pal.textOnCard);
-    Canvas.setCursor(51 + sx + inputBump, 68 + sy);
+    Canvas.setCursor(51 + sx + inputBump, 71 + sy);
     Canvas.printf(truncatedInput.c_str());
 
     // Blinking input caret
@@ -1545,7 +1552,7 @@ void CardputerView::renderStringPrompt() {
         int tw = Canvas.textWidth(truncatedInput.c_str());
         int caretX = 51 + sx + inputBump + tw + 2;
         if (caretX < 184 + sx) {
-            Canvas.drawFastVLine(caretX, 66 + sy, 15, theme == ThemeEnum::RetroPixel ? pal.accent2 : pal.primary);
+            Canvas.drawFastVLine(caretX, 68 + sy, 15, theme == ThemeEnum::RetroPixel ? pal.accent2 : pal.primary);
         }
     }
 

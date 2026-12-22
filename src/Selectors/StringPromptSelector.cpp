@@ -5,9 +5,12 @@
 // Safe UTF-8 backspace to prevent text corruption in Chinese characters
 static void popBackUtf8(std::string& str) {
     if (str.empty()) return;
-    do {
+    while (!str.empty() && ((static_cast<unsigned char>(str.back()) & 0xC0) == 0x80)) {
         str.pop_back();
-    } while (!str.empty() && ((str.back() & 0xC0) == 0x80));
+    }
+    if (!str.empty()) {
+        str.pop_back();
+    }
 }
 
 StringPromptSelector::StringPromptSelector(IView& display, IInput& input)
