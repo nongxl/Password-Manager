@@ -1,4 +1,5 @@
 #include "CardputerView.h"
+#include "Models/RecordingItem.h"
 #include <Services/I18nService.h>
 #include "Services/IME/IME.h"
 #include <cmath>
@@ -579,6 +580,13 @@ void CardputerView::renderTopBar() {
         int bx = Canvas.width() - 5 - 24 - 2;
         int by = (TOP_BAR_HEIGHT - 11) / 2;
         ThemeStyle::drawBattery(Canvas, theme, bx, by, getFilteredBatteryLevel());
+        if (audioStatusIcon_ != AudioStatusIcon::None) {
+            ThemeStyle::drawAudioStatusIcon(Canvas, theme, bx - 16, by, audioStatusIcon_, audioStatusBlinkOn_);
+        }
+    } else if (audioStatusIcon_ != AudioStatusIcon::None) {
+        int bx = Canvas.width() - 18;
+        int by = (TOP_BAR_HEIGHT - 11) / 2;
+        ThemeStyle::drawAudioStatusIcon(Canvas, theme, bx, by, audioStatusIcon_, audioStatusBlinkOn_);
     }
 }
 
@@ -654,6 +662,7 @@ ThemeIconKind CardputerView::resolveIconKind(const std::string& name) {
     if (name == I18n::tr("NVS Vault"))    return ThemeIconKind::NvsVault;
     if (name == I18n::tr("Import CSV"))   return ThemeIconKind::ImportCsv;
     if (name == I18n::tr("Keyboard"))     return ThemeIconKind::Keyboard;
+    if (name == I18n::tr("Recorder"))     return ThemeIconKind::Recorder;
     if (name == I18n::tr("Settings"))     return ThemeIconKind::Settings;
     if (name == I18n::tr("New Password")) return ThemeIconKind::NewPassword;
     if (name == I18n::tr("Del Password")) return ThemeIconKind::DelPassword;
@@ -2063,6 +2072,217 @@ void CardputerView::renderUsbKeyboard() {
 
     Canvas.clearClipRect();
     Canvas.setTextDatum(oldDatum);
+}
+
+void CardputerView::setAudioStatusIcon(uint8_t status, bool blinkOn) {
+    if (status > static_cast<uint8_t>(AudioStatusIcon::PlayPaused)) {
+        status = 0;
+    }
+    audioStatusIcon_ = static_cast<AudioStatusIcon>(status);
+    audioStatusBlinkOn_ = blinkOn;
+}
+
+void CardputerView::drawRecorderScreen(const RecorderViewModel& vm) {
+    ThemeEnum theme = GlobalState::getInstance().getSelectedTheme();
+    const auto& pal = ThemeStyle::getPalette(theme);
+    ThemeStyle::drawBackground(Canvas, theme);
+
+    topBarCache_.valid = true;
+    topBarCache_.title = I18n::tr("Recorder");
+    topBarCache_.submenu = true;
+    topBarCache_.searchBar = false;
+    topBarCache_.showBattery = true;
+    renderTopBar();
+
+    auto formatMs = [](uint32_t ms, char* out, size_t outSize) {
+        uint32_t totalSec = ms / 1000U;
+        uint32_t mm = totalSec / 60U;
+        uint32_t ss = totalSec % 60U;
+        std::snprintf(out, outSize, "%02lu:%02lu",
+                      static_cast<unsigned long>(mm),
+                      static_cast<unsigned long>(ss));
+    };
+
+    const bool splitMode = (vm.state != RecorderViewModel::State::Idle);
+    const auto* items = vm.items;
+    const size_t count = items ? items->size() : 0;
+
+    auto oldDatum = Canvas.getTextDatum();
+    Canvas.setFont(&fonts::efontCN_14);
+
+    if (count == 0 && !splitMode) {
+        ThemeStyle::drawPanel(Canvas, theme, 16, 46, 208, 68, false, true);
+        Canvas.setTextDatum(middle_center);
+        Canvas.setTextColor(pal.textOnCard);
+        Canvas.drawString(I18n::tr("No recordings").c_str(), 120, 72);
+        Canvas.setTextColor(pal.primary);
+        Canvas.drawString(I18n::tr("Press G0 to record").c_str(), 120, 96);
+        Canvas.setTextDatum(oldDatum);
+        pushCanvas();
+        return;
+    }
+
+    // Top list area
+    const size_t visibleRows = splitMode ? 2 : 4;
+    const int listStartY = 32;
+    const int rowH = splitMode ? 20 : 23;
+    const int rowGap = splitMode ? 2 : 2;
+    const int rowX = 6;
+    const int rowW = 228;
+
+    size_t focusIdx = (vm.state == RecorderViewModel::State::Recording || vm.state == RecorderViewModel::State::RecPaused)
+                      ? vm.activeIndex : vm.selectedIndex;
+    if (count > 0 && focusIdx >= count) focusIdx = count - 1;
+
+    size_t scrollTop = 0;
+    if (focusIdx >= visibleRows) {
+        scrollTop = focusIdx - visibleRows + 1;
+    }
+
+    for (size_t r = 0; r < visibleRows; ++r) {
+        size_t idx = scrollTop + r;
+        if (idx >= count) break;
+        const auto& item = (*items)[idx];
+        const bool isSelected = (idx == focusIdx);
+        const bool isActiveRow = splitMode && (idx == vm.activeIndex);
+        int ry = listStartY + static_cast<int>(r) * (rowH + rowGap);
+
+        ThemeStyle::drawListRow(Canvas, theme, rowX, ry, rowW, rowH, isSelected);
+
+        uint16_t textCol = isSelected ? pal.textOnPrimary : pal.textOnCard;
+        char idBuf[24];
+        std::snprintf(idBuf, sizeof(idBuf), "#%03lu", static_cast<unsigned long>(item.id));
+        char durBuf[16];
+        uint32_t shownMs = (isActiveRow && (vm.state == RecorderViewModel::State::Recording || vm.state == RecorderViewModel::State::RecPaused))
+                           ? vm.currentMs : item.durationMs;
+        formatMs(shownMs, durBuf, sizeof(durBuf));
+
+        Canvas.setTextDatum(middle_left);
+        Canvas.setTextColor(textCol);
+        Canvas.drawString(idBuf, rowX + 8, ry + rowH / 2 + 1);
+
+        // Active status dot before duration
+        if (isActiveRow) {
+            uint16_t dotCol = (vm.state == RecorderViewModel::State::Recording || vm.state == RecorderViewModel::State::RecPaused)
+                              ? pal.danger : pal.success;
+            Canvas.fillCircle(rowX + 68, ry + rowH / 2, 3, dotCol);
+        }
+
+        Canvas.setTextDatum(middle_center);
+        Canvas.setTextColor(textCol);
+        Canvas.drawString(durBuf, rowX + rowW / 2 + 10, ry + rowH / 2 + 1);
+
+        // Sync status badge (right column, reserved for PC sync/AI pipeline)
+        Canvas.setTextDatum(middle_right);
+        if (item.synced) {
+            Canvas.setTextColor(isSelected ? pal.textOnPrimary : pal.success);
+            Canvas.drawString("✓", rowX + rowW - 8, ry + rowH / 2 + 1);
+        } else {
+            Canvas.setTextColor(isSelected ? pal.textOnPrimary : pal.textMuted);
+            Canvas.drawString("○", rowX + rowW - 8, ry + rowH / 2 + 1);
+        }
+    }
+
+    // Bottom split visualization panel (progress/VU bar + smooth waveform curve)
+    if (splitMode) {
+        const int px = 6;
+        const int py = 78;
+        const int pw = 228;
+        const int ph = 54;
+        ThemeStyle::drawPanel(Canvas, theme, px, py, pw, ph, true, false);
+
+        const bool isRec = (vm.state == RecorderViewModel::State::Recording ||
+                            vm.state == RecorderViewModel::State::RecPaused);
+        const bool isPaused = (vm.state == RecorderViewModel::State::RecPaused ||
+                               vm.state == RecorderViewModel::State::PlayPaused);
+
+        // 1. Top bar: progress (playing) or VU level (recording) + vertical cursor line
+        const int barX = px + 8;
+        const int barW = pw - 16;
+        const int barY = py + 8;
+        float ratio = 0.0f;
+        if (isRec) {
+            ratio = static_cast<float>(vm.vuLevel) / 100.0f;
+        } else if (vm.totalMs > 0) {
+            ratio = static_cast<float>(vm.currentMs) / static_cast<float>(vm.totalMs);
+        }
+        if (ratio < 0.0f) ratio = 0.0f;
+        if (ratio > 1.0f) ratio = 1.0f;
+        int fillW = static_cast<int>(ratio * static_cast<float>(barW));
+
+        uint16_t barColor = isRec ? (isPaused ? pal.textMuted : pal.danger) : pal.primary;
+        uint16_t waveColor = isRec ? (isPaused ? pal.textMuted : pal.danger) : (theme == ThemeEnum::CrtTerminal ? pal.primary : pal.success);
+        uint16_t waveShade = pal.borderSubtle;
+
+        Canvas.drawFastHLine(barX, barY, barW, pal.borderSubtle);
+        if (fillW > 0) {
+            Canvas.fillRect(barX, barY - 1, fillW, 3, barColor);
+        }
+        int cursorX = barX + fillW;
+        if (cursorX > barX + barW) cursorX = barX + barW;
+        Canvas.drawFastVLine(cursorX, barY - 4, 9, pal.textOnCard);
+
+        // 2. Middle waveform curve (smooth continuous polyline + subtle fill/shadow)
+        const int waveTop = py + 15;
+        const int waveBot = py + 41;
+        const int midY = (waveTop + waveBot) / 2;
+        const int maxAmp = (waveBot - waveTop) / 2;
+
+        // Subtle baseline
+        for (int gx = barX; gx < barX + barW; gx += 4) {
+            Canvas.drawPixel(gx, midY, pal.borderSubtle);
+        }
+
+        if (vm.wavePoints && vm.wavePointCount >= 2) {
+            int prevX = barX;
+            int prevY = midY - (static_cast<int>(vm.wavePoints[0]) * maxAmp) / 100;
+            for (size_t i = 1; i < vm.wavePointCount; ++i) {
+                int curX = barX + static_cast<int>((i * static_cast<size_t>(barW)) / (vm.wavePointCount - 1));
+                int curY = midY - (static_cast<int>(vm.wavePoints[i]) * maxAmp) / 100;
+                if (curY < waveTop) curY = waveTop;
+                if (curY > waveBot) curY = waveBot;
+
+                // Soft lower glow/fill line to baseline
+                Canvas.drawLine(prevX, prevY + 1, curX, curY + 1, waveShade);
+                Canvas.drawLine(prevX, prevY, curX, curY, waveColor);
+                prevX = curX;
+                prevY = curY;
+            }
+        } else {
+            Canvas.drawFastHLine(barX, midY, barW, waveColor);
+        }
+
+        // 3. Bottom time row (Font0 compact monospace)
+        Canvas.setFont(&fonts::Font0);
+        Canvas.setTextSize(1.0);
+        char curBuf[16];
+        formatMs(vm.currentMs, curBuf, sizeof(curBuf));
+        Canvas.setTextDatum(bottom_left);
+        Canvas.setTextColor(isRec ? pal.danger : pal.textOnCard);
+        Canvas.drawString(curBuf, barX, py + ph - 3);
+
+        if (isRec) {
+            Canvas.setTextDatum(bottom_center);
+            Canvas.setTextColor(isPaused ? pal.primary : pal.danger);
+            Canvas.drawString(isPaused ? "PAUSED" : "REC", px + pw / 2, py + ph - 3);
+            Canvas.setTextDatum(bottom_right);
+            Canvas.setTextColor(pal.textMuted);
+            Canvas.drawString("G0:SAVE", barX + barW, py + ph - 3);
+        } else {
+            char totBuf[16];
+            formatMs(vm.totalMs, totBuf, sizeof(totBuf));
+            Canvas.setTextDatum(bottom_center);
+            Canvas.setTextColor(pal.textMuted);
+            Canvas.drawString(isPaused ? "PAUSED" : "</> SEEK", px + pw / 2, py + ph - 3);
+            Canvas.setTextDatum(bottom_right);
+            Canvas.setTextColor(pal.textOnCard);
+            Canvas.drawString(totBuf, barX + barW, py + ph - 3);
+        }
+        Canvas.setFont(&fonts::efontCN_14);
+    }
+
+    Canvas.setTextDatum(oldDatum);
+    pushCanvas();
 }
 
 }

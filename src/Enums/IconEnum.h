@@ -15,6 +15,7 @@ enum class IconEnum {
     SelectEntry,
     DeleteEntry,
     Keyboard,
+    Recorder,
 };
 
 class IconEnumMapper {
@@ -30,7 +31,8 @@ public:
             {IconEnum::AddEntry, "New Password"},
             {IconEnum::SelectEntry, "My Passwords"},
             {IconEnum::DeleteEntry, "Del Password"},
-            {IconEnum::Keyboard, "Keyboard"}
+            {IconEnum::Keyboard, "Keyboard"},
+            {IconEnum::Recorder, "Recorder"}
         };
 
         auto it = iconToStringMap.find(icon);

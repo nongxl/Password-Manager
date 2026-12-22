@@ -57,6 +57,8 @@ public:
     void confirmationPrompt(std::string label) override;
     void debug(const std::string& message) override;
     void drawUsbKeyboardScreen(const std::string& typedText, char lastKey) override;
+    void setAudioStatusIcon(uint8_t status, bool blinkOn = true) override;
+    void drawRecorderScreen(const RecorderViewModel& vm) override;
 
     // lilt animation overrides
     bool isAnimating() const override;
@@ -254,6 +256,8 @@ private:
     std::string prevVertSelectedText_;
     std::string prevPromptValue_;
     std::string prevUsbTypedText_;
+    AudioStatusIcon audioStatusIcon_ = AudioStatusIcon::None;
+    bool audioStatusBlinkOn_ = true;
 };
 
 }

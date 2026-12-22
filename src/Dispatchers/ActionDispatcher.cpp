@@ -134,5 +134,9 @@ void ActionDispatcher::executeAction(ActionEnum action) {
         case ActionEnum::UsbKeyboard:
             provider.getUtilityController().handleUsbKeyboard();
             break;
+
+        case ActionEnum::Recorder:
+            provider.getRecorderController().handleRecorder();
+            break;
     }
 }

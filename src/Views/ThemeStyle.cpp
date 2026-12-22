@@ -182,6 +182,23 @@ void drawColdWalletIcon(M5Canvas& canvas, ThemeIconKind icon, int cx, int cy, co
             canvas.fillRect(cx - 10, cy + 5, 20, 3, acc);
             break;
         }
+        case ThemeIconKind::Recorder: {
+            // Minimalist condenser mic capsule + stand + red REC dot
+            canvas.drawRoundRect(cx - 6, cy - 13, 12, 18, 6, fg);
+            canvas.drawFastHLine(cx - 3, cy - 8, 6, mut);
+            canvas.drawFastHLine(cx - 3, cy - 4, 6, mut);
+            canvas.drawFastHLine(cx - 3, cy, 6, mut);
+            // U-shaped cradle
+            canvas.drawArc(cx, cy, 10, 9, 0, 180, fg);
+            canvas.drawFastVLine(cx - 10, cy - 4, 5, fg);
+            canvas.drawFastVLine(cx + 9, cy - 4, 5, fg);
+            // Stand & base
+            canvas.drawFastVLine(cx, cy + 9, 5, fg);
+            canvas.drawFastHLine(cx - 7, cy + 14, 15, fg);
+            // REC indicator dot
+            canvas.fillCircle(cx + 12, cy - 10, 3, p.danger);
+            break;
+        }
         case ThemeIconKind::Settings: {
             // Precision wireframe gear
             for (int i = 0; i < 8; ++i) {
@@ -281,6 +298,26 @@ void drawCrtIcon(M5Canvas& canvas, ThemeIconKind icon, int cx, int cy, const The
                 }
             }
             canvas.fillRect(cx - 10, cy + 5, 20, 3, hi);
+            break;
+        }
+        case ThemeIconKind::Recorder: {
+            // Phosphor wireframe mic + symmetric soundwave arcs
+            canvas.fillRect(cx - 5, cy - 12, 10, 16, dim);
+            canvas.drawRect(cx - 5, cy - 12, 10, 16, hi);
+            canvas.drawFastHLine(cx - 3, cy - 8, 6, lo);
+            canvas.drawFastHLine(cx - 3, cy - 4, 6, lo);
+            canvas.drawFastHLine(cx - 3, cy, 6, lo);
+            // Stand
+            canvas.drawFastHLine(cx - 8, cy + 7, 16, hi);
+            canvas.drawFastVLine(cx - 8, cy - 2, 10, hi);
+            canvas.drawFastVLine(cx + 8, cy - 2, 10, hi);
+            canvas.drawFastVLine(cx, cy + 7, 6, hi);
+            canvas.drawFastHLine(cx - 6, cy + 13, 13, hi);
+            // Side soundwaves
+            canvas.drawFastVLine(cx - 12, cy - 7, 6, lo);
+            canvas.drawFastVLine(cx - 15, cy - 10, 12, lo);
+            canvas.drawFastVLine(cx + 12, cy - 7, 6, lo);
+            canvas.drawFastVLine(cx + 15, cy - 10, 12, lo);
             break;
         }
         case ThemeIconKind::Settings: {
@@ -393,6 +430,22 @@ void drawRetroPixelIcon(M5Canvas& canvas, ThemeIconKind icon, int cx, int cy, co
             canvas.fillRect(cx + 9, cy + 2, 4, 4, green);
             break;
         }
+        case ThemeIconKind::Recorder: {
+            // Retro pixel tape / cassette recorder with red REC lamp
+            canvas.fillRect(cx - 15, cy - 10, 32, 22, blk);
+            canvas.fillRect(cx - 14, cy - 11, 30, 22, blk);
+            canvas.fillRect(cx - 12, cy - 9, 26, 18, gold);
+            canvas.fillRect(cx - 10, cy - 7, 22, 10, navy);
+            // Tape reels
+            canvas.fillRect(cx - 8, cy - 5, 6, 6, cream);
+            canvas.fillRect(cx - 6, cy - 3, 2, 2, blk);
+            canvas.fillRect(cx + 4, cy - 5, 6, 6, cream);
+            canvas.fillRect(cx + 6, cy - 3, 2, 2, blk);
+            // Bottom label bar + REC dot
+            canvas.fillRect(cx - 8, cy + 5, 12, 3, amber);
+            canvas.fillRect(cx + 7, cy + 4, 4, 4, red);
+            break;
+        }
         case ThemeIconKind::Settings: {
             // Pixel gear
             canvas.fillRect(cx - 4, cy - 15, 8, 30, blk);
@@ -488,6 +541,21 @@ void drawTacticalIcon(M5Canvas& canvas, ThemeIconKind icon, int cx, int cy, cons
                 }
             }
             canvas.fillRect(cx - 10, cy + 5, 20, 3, red);
+            break;
+        }
+        case ThemeIconKind::Recorder: {
+            // Tactical chamfered audio module + pickup core + REC light + cyan ticks
+            ThemeStyle::drawChamferRect(canvas, cx - 13, cy - 13, 26, 26, 5, p.surfaceAlt, fg, true);
+            canvas.fillRoundRect(cx - 4, cy - 8, 8, 12, 4, fg);
+            canvas.fillRect(cx - 2, cy - 5, 4, 2, cyan);
+            canvas.fillRect(cx - 2, cy - 1, 4, 2, cyan);
+            canvas.drawFastHLine(cx - 7, cy + 6, 14, mut);
+            canvas.drawFastVLine(cx, cy + 6, 4, mut);
+            // Cyan audio ticks
+            canvas.fillRect(cx - 10, cy - 4, 2, 8, cyan);
+            canvas.fillRect(cx + 8, cy - 4, 2, 8, cyan);
+            // Red REC LED
+            canvas.fillCircle(cx + 8, cy - 8, 2, red);
             break;
         }
         case ThemeIconKind::Settings: {
@@ -734,6 +802,37 @@ void ThemeStyle::drawBattery(M5Canvas& canvas, ThemeEnum theme, int x, int y, in
     canvas.drawString(valStr, x + bw / 2, y + bh / 2 + 1);
     canvas.setTextDatum(oldDatum);
     canvas.setFont(&fonts::efontCN_14);
+}
+
+void ThemeStyle::drawAudioStatusIcon(M5Canvas& canvas, ThemeEnum theme, int x, int y,
+                                      AudioStatusIcon status, bool blinkOn) {
+    if (status == AudioStatusIcon::None) return;
+    const auto& p = getPalette(theme);
+    int cy = y + 5;
+    switch (status) {
+        case AudioStatusIcon::Recording:
+            if (blinkOn) {
+                canvas.fillCircle(x + 5, cy, 4, p.danger);
+            } else {
+                canvas.drawCircle(x + 5, cy, 4, p.danger);
+            }
+            break;
+        case AudioStatusIcon::RecPaused:
+            canvas.fillCircle(x + 2, cy, 2, p.danger);
+            canvas.fillRect(x + 6, cy - 4, 2, 8, p.primary);
+            canvas.fillRect(x + 9, cy - 4, 2, 8, p.primary);
+            break;
+        case AudioStatusIcon::Playing:
+            canvas.fillTriangle(x + 2, cy - 4, x + 2, cy + 4, x + 10, cy, p.success);
+            break;
+        case AudioStatusIcon::PlayPaused:
+            canvas.fillRect(x + 2, cy - 4, 3, 8, p.primary);
+            canvas.fillRect(x + 7, cy - 4, 3, 8, p.primary);
+            break;
+        case AudioStatusIcon::None:
+        default:
+            break;
+    }
 }
 
 void ThemeStyle::drawMiniLock(M5Canvas& canvas, ThemeEnum theme, int x, int y, bool locked) {

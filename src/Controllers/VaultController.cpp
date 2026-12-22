@@ -32,8 +32,22 @@ VaultController::VaultController(IView& display,
       modelTransformer(modelTransformer) {}
 
 ActionEnum VaultController::actionNoVault() {
-    std::vector<ActionEnum> availableActions = {ActionEnum::OpenVault, ActionEnum::CreateVault, ActionEnum::ImportCsv, ActionEnum::UsbKeyboard, ActionEnum::UpdateSettings};
-    auto actionIcons = {IconEnum::LoadVault, IconEnum::CreateVault, IconEnum::ImportCsv, IconEnum::Keyboard, IconEnum::Settings};
+    std::vector<ActionEnum> availableActions = {
+        ActionEnum::OpenVault,
+        ActionEnum::CreateVault,
+        ActionEnum::ImportCsv,
+        ActionEnum::UsbKeyboard,
+        ActionEnum::Recorder,
+        ActionEnum::UpdateSettings
+    };
+    auto actionIcons = {
+        IconEnum::LoadVault,
+        IconEnum::CreateVault,
+        IconEnum::ImportCsv,
+        IconEnum::Keyboard,
+        IconEnum::Recorder,
+        IconEnum::Settings
+    };
     auto labels = ActionEnumMapper::getActionNames(availableActions);
     auto  iconNames = IconEnumMapper::getIconNames(actionIcons);
     auto selectedIndex = horizontalSelector.select("", labels, "", "", iconNames);

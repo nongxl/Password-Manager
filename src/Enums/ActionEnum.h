@@ -30,7 +30,8 @@ enum class ActionEnum {
     SendToUsb,
     ShowHelp,
     UpdateSettings,
-    UsbKeyboard
+    UsbKeyboard,
+    Recorder
 };
 
 class ActionEnumMapper {
@@ -53,7 +54,8 @@ public:
             {ActionEnum::SendToUsb, "Send to USB"},
             {ActionEnum::ShowHelp, "Show Help"},
             {ActionEnum::UpdateSettings, "Settings"},
-            {ActionEnum::UsbKeyboard, "Keyboard"}
+            {ActionEnum::UsbKeyboard, "Keyboard"},
+            {ActionEnum::Recorder, "Recorder"}
         };
 
         auto it = actionToStringMap.find(action);

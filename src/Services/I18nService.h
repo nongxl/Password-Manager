@@ -125,7 +125,16 @@ public:
                 {"Saving...", "保存中..."},
                 {"No results", "无结果"},
                 {"Plug in USB as keyboard", "提示可以插入USB作为键盘使用"},
-                {"Type to search", "输入以搜索"}
+                {"Type to search", "输入以搜索"},
+                {"Recorder", "录音"},
+                {"No recordings", "暂无录音"},
+                {"Press G0 to record", "按 G0 键开始录音"},
+                {"Delete recording", "删除录音"},
+                {"Delete this audio?", "确定删除该录音？"},
+                {"Recording saved", "录音已保存"},
+                {"Recording deleted", "录音已删除"},
+                {"Rec failed", "录音启动失败"},
+                {"Play failed", "播放失败"}
             };
             auto it = dict.find(key);
             if (it != dict.end()) {

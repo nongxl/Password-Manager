@@ -31,10 +31,19 @@ enum class ThemeIconKind : uint8_t {
     NvsVault,
     ImportCsv,
     Keyboard,
+    Recorder,
     Settings,
     MyPasswords,
     NewPassword,
     DelPassword
+};
+
+enum class AudioStatusIcon : uint8_t {
+    None = 0,
+    Recording,
+    RecPaused,
+    Playing,
+    PlayPaused
 };
 
 class ThemeStyle {
@@ -54,6 +63,8 @@ public:
     static void drawCursor(M5Canvas& canvas, ThemeEnum theme, int rx, int ry, int rw, int rh);
 
     static void drawBattery(M5Canvas& canvas, ThemeEnum theme, int x, int y, int level);
+    static void drawAudioStatusIcon(M5Canvas& canvas, ThemeEnum theme, int x, int y,
+                                    AudioStatusIcon status, bool blinkOn);
     static void drawMiniLock(M5Canvas& canvas, ThemeEnum theme, int x, int y, bool locked);
     static void drawIcon(M5Canvas& canvas, ThemeEnum theme, ThemeIconKind icon, int cx, int cy);
 };

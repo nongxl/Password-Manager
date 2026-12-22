@@ -5,6 +5,29 @@
 #include <string>
 #include <cstdint>
 
+struct RecordingItem;
+
+struct RecorderViewModel {
+    enum class State : uint8_t {
+        Idle = 0,
+        Playing,
+        PlayPaused,
+        Recording,
+        RecPaused
+    };
+
+    const std::vector<RecordingItem>* items = nullptr;
+    size_t selectedIndex = 0;
+    size_t activeIndex = 0;
+    State state = State::Idle;
+    uint32_t currentMs = 0;
+    uint32_t totalMs = 0;
+    uint8_t vuLevel = 0;
+    const int8_t* wavePoints = nullptr;
+    size_t wavePointCount = 0;
+    bool blinkOn = true;
+};
+
 class IView {
 public:
     virtual ~IView() = default;
@@ -22,6 +45,8 @@ public:
     virtual void confirmationPrompt(std::string label) = 0;
     virtual void debug(const std::string& message) = 0;
     virtual void drawUsbKeyboardScreen(const std::string& typedText, char lastKey) = 0;
+    virtual void setAudioStatusIcon(uint8_t status, bool blinkOn = true) {}
+    virtual void drawRecorderScreen(const RecorderViewModel& vm) {}
 
     // Optional lilt animation hooks with safe no-op defaults for mocks/tests
     virtual bool isAnimating() const { return false; }

@@ -10,6 +10,7 @@ DependencyProvider::DependencyProvider(IView& view, IInput& input)
       nvsService(),
       usbService(),
       ledService(),
+      audioRecorderService(),
       inactivityManager(view),
       verticalSelector(view, input, inactivityManager),
       horizontalSelector(view, input, inactivityManager),
@@ -29,7 +30,8 @@ DependencyProvider::DependencyProvider(IView& view, IInput& input)
                       usbService, ledService, nvsService, modelTransformer),
       utilityController(view, input, horizontalSelector, verticalSelector,  fieldEditorSelector, 
                         stringPromptSelector, confirmationSelector, usbService, ledService, nvsService,
-                        sdService, timeTransformer)
+                        sdService, timeTransformer),
+      recorderController(view, sdService, audioRecorderService, confirmationSelector, inactivityManager)
       {}
 
 void DependencyProvider::setup() {
@@ -52,6 +54,7 @@ SdService& DependencyProvider::getSdService() { return sdService; }
 NvsService& DependencyProvider::getNvsService() { return nvsService; }
 UsbService& DependencyProvider::getUsbService() { return usbService; }
 LedService& DependencyProvider::getLedService() { return ledService; }
+AudioRecorderService& DependencyProvider::getAudioRecorderService() { return audioRecorderService; }
 
 // Accessors for transformers
 JsonTransformer& DependencyProvider::getJsonTransformer() { return jsonTransformer; }
@@ -71,6 +74,7 @@ FieldActionSelector& DependencyProvider::getFieldActionSelector() { return field
 VaultController& DependencyProvider::getVaultController() { return vaultController; }
 EntryController& DependencyProvider::getEntryController() { return entryController; }
 UtilityController& DependencyProvider::getUtilityController() { return utilityController; }
+RecorderController& DependencyProvider::getRecorderController() { return recorderController; }
 
 // Accessors for managers
 InactivityManager& DependencyProvider::getInactivityManager() { return inactivityManager; };

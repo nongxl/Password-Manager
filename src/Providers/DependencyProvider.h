@@ -10,6 +10,7 @@
 #include "Services/NvsService.h"
 #include "Services/UsbService.h"
 #include "Services/LedService.h"
+#include "Services/AudioRecorderService.h"
 #include "Transformers/JsonTransformer.h"
 #include "Transformers/ModelTransformer.h"
 #include "Transformers/TimeTransformer.h"
@@ -24,6 +25,7 @@
 #include "Controllers/VaultController.h"
 #include "Controllers/EntryController.h"
 #include "Controllers/UtilityController.h"
+#include "Controllers/RecorderController.h"
 #include "Managers/InactivityManager.h"
 
 class DependencyProvider {
@@ -47,6 +49,7 @@ public:
     NvsService& getNvsService();
     UsbService& getUsbService();
     LedService& getLedService();
+    AudioRecorderService& getAudioRecorderService();
 
     // Transformers
     JsonTransformer& getJsonTransformer();
@@ -65,6 +68,7 @@ public:
     VaultController& getVaultController();
     EntryController& getEntryController();
     UtilityController& getUtilityController();
+    RecorderController& getRecorderController();
 
     // Managers
     InactivityManager& getInactivityManager();
@@ -85,6 +89,7 @@ private:
     NvsService nvsService;
     UsbService usbService;
     LedService ledService;
+    AudioRecorderService audioRecorderService;
 
     // Transformers
     JsonTransformer jsonTransformer;
@@ -103,6 +108,7 @@ private:
     VaultController vaultController;
     EntryController entryController;
     UtilityController utilityController;
+    RecorderController recorderController;
 
     // Managers
     InactivityManager inactivityManager;
